@@ -1,0 +1,433 @@
+// Mazda RX-7 FD VeilSide Fortune
+// Tokyo Drift exterior study, dimensions visually estimated in millimeters.
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import "wheel.kcl" as wheel
+import "rear.kcl" as rearModule
+
+paint = "#FF3505"
+carbon = "#12141B"
+glazing = "#293B55"
+wheelbase = 2425mm
+frontAxle = (-wheelbase / 2): mm
+rearAxle = (wheelbase / 2): mm
+wheelRadius = 327mm
+archRadius = 373mm
+tailStation = 2080mm
+
+fn crownSection(station, heel, beam, shoulder, floor, chine, deck, sag) {
+  crownCenter = (deck + sag / 2 - (shoulder * shoulder / (2 * sag))): mm
+  profile = sketch(on = offsetPlane(YZ, offset = station)) {
+    sole = line(start = [-heel, floor], end = [heel, floor])
+    lowerRight = line(start = [heel, floor], end = [beam, chine])
+    upperRight = line(start = [beam, chine], end = [shoulder, deck])
+    crown = arc(start = [shoulder, deck], end = [-shoulder, deck], center = [0mm, crownCenter])
+    upperLeft = line(start = [-shoulder, deck], end = [-beam, chine])
+    lowerLeft = line(start = [-beam, chine], end = [-heel, floor])
+  }
+  section = region(segments = [profile.sole, profile.lowerRight], intersectionIndex = -1, direction = CCW)
+  hide(profile)
+  return section
+}
+
+nose = crownSection(
+  station = -2240mm,
+  heel = 780mm,
+  beam = 837mm,
+  shoulder = 687mm,
+  floor = 112mm,
+  chine = 298mm,
+  deck = 448mm,
+  sag = 35mm,
+)
+frontBumper = crownSection(
+  station = -2030mm,
+  heel = 865mm,
+  beam = 938mm,
+  shoulder = 797mm,
+  floor = 108mm,
+  chine = 395mm,
+  deck = 554mm,
+  sag = 45mm,
+)
+frontFender = crownSection(
+  station = frontAxle,
+  heel = 899mm,
+  beam = 991mm,
+  shoulder = 878mm,
+  floor = 137mm,
+  chine = 543mm,
+  deck = 706mm,
+  sag = 44mm,
+)
+doorFront = crownSection(
+  station = -615mm,
+  heel = 820mm,
+  beam = 868mm,
+  shoulder = 770mm,
+  floor = 138mm,
+  chine = 496mm,
+  deck = 731mm,
+  sag = 40mm,
+)
+doorBack = crownSection(
+  station = 567mm,
+  heel = 835mm,
+  beam = 889mm,
+  shoulder = 758mm,
+  floor = 137mm,
+  chine = 519mm,
+  deck = 741mm,
+  sag = 38mm,
+)
+rearFender = crownSection(
+  station = rearAxle,
+  heel = 929mm,
+  beam = 1045mm,
+  shoulder = 913mm,
+  floor = 141mm,
+  chine = 550mm,
+  deck = 759mm,
+  sag = 35mm,
+)
+tail = crownSection(
+  station = tailStation,
+  heel = 886mm,
+  beam = 952mm,
+  shoulder = 846mm,
+  floor = 168mm,
+  chine = 479mm,
+  deck = 699mm,
+  sag = 32mm,
+)
+bodyBlank = loft(
+  [
+    nose,
+    frontBumper,
+    frontFender,
+    doorFront,
+    doorBack,
+    rearFender,
+    tail
+  ],
+  vDegree = 3,
+)
+
+cowl = crownSection(
+  station = -795mm,
+  heel = 684mm,
+  beam = 696mm,
+  shoulder = 648mm,
+  floor = 693mm,
+  chine = 724mm,
+  deck = 754mm,
+  sag = 34mm,
+)
+windshield = crownSection(
+  station = -535mm,
+  heel = 703mm,
+  beam = 685mm,
+  shoulder = 620mm,
+  floor = 707mm,
+  chine = 846mm,
+  deck = 949mm,
+  sag = 48mm,
+)
+roofFront = crownSection(
+  station = -128mm,
+  heel = 710mm,
+  beam = 650mm,
+  shoulder = 517mm,
+  floor = 707mm,
+  chine = 1040mm,
+  deck = 1153mm,
+  sag = 62mm,
+)
+roofBack = crownSection(
+  station = 540mm,
+  heel = 710mm,
+  beam = 637mm,
+  shoulder = 526mm,
+  floor = 711mm,
+  chine = 1000mm,
+  deck = 1124mm,
+  sag = 61mm,
+)
+hatch = crownSection(
+  station = 1010mm,
+  heel = 727mm,
+  beam = 683mm,
+  shoulder = 628mm,
+  floor = 719mm,
+  chine = 850mm,
+  deck = 919mm,
+  sag = 43mm,
+)
+hatchEnd = crownSection(
+  station = 1510mm,
+  heel = 717mm,
+  beam = 708mm,
+  shoulder = 666mm,
+  floor = 713mm,
+  chine = 735mm,
+  deck = 774mm,
+  sag = 23mm,
+)
+cabinBlank = loft(
+  [
+    cowl,
+    windshield,
+    roofFront,
+    roofBack,
+    hatch,
+    hatchEnd
+  ],
+  vDegree = 3,
+)
+
+archSketch = sketch(on = XZ) {
+  opening = circle(center = [frontAxle, wheelRadius], start = [frontAxle + archRadius, wheelRadius])
+}
+archCut = extrude(region(segments = [archSketch.opening]), length = 580mm)
+  |> translate(y = -608mm, global = true)
+archPair = patternLinear3d(
+  archCut,
+  instances = 2,
+  distance = wheelbase,
+  axis = X,
+)
+arches = patternLinear3d(
+  archPair,
+  instances = 2,
+  distance = 1796mm,
+  axis = Y,
+)
+hide(archSketch)
+
+hoodMaskSketch = sketch(on = offsetPlane(XY, offset = 120mm)) {
+  noseEdge = line(start = [-2280mm, 402mm], end = [-2280mm, -402mm])
+  leftEdge = line(start = [-2280mm, -402mm], end = [-790mm, -505mm])
+  cowlEdge = line(start = [-790mm, -505mm], end = [-790mm, 505mm])
+  rightEdge = line(start = [-790mm, 505mm], end = [-2280mm, 402mm])
+}
+hoodMask = extrude(
+  region(
+    segments = [
+      hoodMaskSketch.noseEdge,
+      hoodMaskSketch.leftEdge
+    ],
+    intersectionIndex = -1,
+    direction = CCW,
+  ),
+  length = 800mm,
+)
+hide(hoodMaskSketch)
+hoodBlank = intersect([clone(bodyBlank), hoodMask])
+  |> translate(x = -4mm, z = 8mm, global = true)
+
+sideMaskSketch = sketch(on = offsetPlane(XZ, offset = 650mm)) {
+  upperEdge = line(start = [-754mm, 510mm], end = [804mm, 510mm])
+  sweepEdge = arc(
+    start = [804mm, 510mm],
+    end = [-542mm, 210mm],
+    center = [-85mm, 1329.12mm],
+    direction = CW,
+  )
+  frontEdge = line(start = [-542mm, 210mm], end = [-754mm, 510mm])
+}
+sideMask = extrude(
+  region(
+    segments = [
+      sideMaskSketch.upperEdge,
+      sideMaskSketch.frontEdge
+    ],
+    intersectionIndex = -1,
+    direction = CCW,
+  ),
+  length = 550mm,
+)
+hide(sideMaskSketch)
+sideMaskPair = patternLinear3d(
+  sideMask,
+  instances = 2,
+  distance = 1850mm,
+  axis = Y,
+)
+sideTrim = intersect([clone(bodyBlank), sideMaskPair[0]])
+  |> translate(y = -12mm, global = true)
+  |> appearance(color = carbon, metalness = 10, roughness = 24)
+sideTrimOther = intersect([clone(bodyBlank), sideMaskPair[1]])
+  |> translate(y = 12mm, global = true)
+  |> appearance(color = carbon, metalness = 10, roughness = 24)
+
+lampRightSketch = sketch(on = offsetPlane(XY, offset = 407mm)) {
+  outer = arc(start = [-2207mm, 480mm], end = [-1685mm, 842mm], center = [-2119.76mm, 911.56mm])
+  inner = arc(start = [-1685mm, 842mm], end = [-2207mm, 480mm], center = [-1710.7mm, 321.7mm])
+}
+lampLeftSketch = sketch(on = offsetPlane(XY, offset = 407mm)) {
+  outer = arc(start = [-1685mm, -842mm], end = [-2207mm, -480mm], center = [-2119.76mm, -911.56mm])
+  inner = arc(start = [-2207mm, -480mm], end = [-1685mm, -842mm], center = [-1710.7mm, -321.7mm])
+}
+lampRightMask = extrude(
+  region(
+    segments = [
+      lampRightSketch.outer,
+      lampRightSketch.inner
+    ],
+    intersectionIndex = -1,
+    direction = CCW,
+  ),
+  length = 350mm,
+)
+lampLeftMask = extrude(
+  region(
+    segments = [
+      lampLeftSketch.outer,
+      lampLeftSketch.inner
+    ],
+    intersectionIndex = -1,
+    direction = CCW,
+  ),
+  length = 350mm,
+)
+hide(lampRightSketch)
+hide(lampLeftSketch)
+rightHeadlight = intersect([clone(bodyBlank), lampRightMask])
+  |> translate(z = 16mm, global = true)
+  |> appearance(color = "#8293A8", metalness = 12, roughness = 18)
+leftHeadlight = intersect([clone(bodyBlank), lampLeftMask])
+  |> translate(z = 16mm, global = true)
+  |> appearance(color = "#8293A8", metalness = 12, roughness = 18)
+
+intakeSketch = sketch(on = offsetPlane(YZ, offset = -2260mm)) {
+  bottomEdge = line(start = [-454mm, 160mm], end = [454mm, 160mm])
+  rightEdge = line(start = [454mm, 160mm], end = [502mm, 336mm])
+  topEdge = line(start = [502mm, 336mm], end = [-502mm, 336mm])
+  leftEdge = line(start = [-502mm, 336mm], end = [-454mm, 160mm])
+}
+intakeCut = extrude(
+  region(
+    segments = [
+      intakeSketch.bottomEdge,
+      intakeSketch.rightEdge
+    ],
+    intersectionIndex = -1,
+    direction = CCW,
+  ),
+  length = 130mm,
+)
+hoodCut = extrude(
+  region(
+    segments = [
+      intakeSketch.bottomEdge,
+      intakeSketch.rightEdge
+    ],
+    intersectionIndex = -1,
+    direction = CCW,
+  ),
+  length = 140mm,
+)
+grille = extrude(
+  region(
+    segments = [
+      intakeSketch.bottomEdge,
+      intakeSketch.rightEdge
+    ],
+    intersectionIndex = -1,
+    direction = CCW,
+  ),
+  length = 31mm,
+)
+  |> translate(x = 108mm, global = true)
+  |> appearance(color = "#14171D", metalness = 0, roughness = 76)
+hide(intakeSketch)
+
+splitterSketch = sketch(on = offsetPlane(XY, offset = 98mm)) {
+  noseLip = line(start = [-2298mm, 684mm], end = [-2298mm, -684mm])
+  leftCorner = line(start = [-2298mm, -684mm], end = [-2184mm, -855mm])
+  leftEdge = line(start = [-2184mm, -855mm], end = [-2005mm, -890mm])
+  rearEdge = line(start = [-2005mm, -890mm], end = [-2005mm, 890mm])
+  rightEdge = line(start = [-2005mm, 890mm], end = [-2184mm, 855mm])
+  rightCorner = line(start = [-2184mm, 855mm], end = [-2298mm, 684mm])
+}
+splitter = extrude(
+  region(
+    segments = [
+      splitterSketch.noseLip,
+      splitterSketch.leftCorner
+    ],
+    intersectionIndex = -1,
+    direction = CCW,
+  ),
+  length = 33mm,
+)
+  |> appearance(color = carbon, metalness = 10, roughness = 31)
+hide(splitterSketch)
+
+roofMaskSketch = sketch(on = offsetPlane(XY, offset = 1020mm)) {
+  frontEdge = line(start = [-248mm, 640mm], end = [-248mm, -640mm])
+  leftEdge = line(start = [-248mm, -640mm], end = [627mm, -640mm])
+  rearEdge = line(start = [627mm, -640mm], end = [627mm, 640mm])
+  rightEdge = line(start = [627mm, 640mm], end = [-248mm, 640mm])
+}
+roofMask = extrude(
+  region(
+    segments = [
+      roofMaskSketch.frontEdge,
+      roofMaskSketch.leftEdge
+    ],
+    intersectionIndex = -1,
+    direction = CCW,
+  ),
+  length = 280mm,
+)
+roofPanel = intersect([clone(cabinBlank), roofMask])
+  |> translate(z = 10mm, global = true)
+  |> appearance(color = carbon, metalness = 12, roughness = 21)
+hide(roofMaskSketch)
+
+bodyWithArches = subtract(bodyBlank, tools = arches)
+bodyShell = subtract(bodyWithArches, tools = [intakeCut])
+  |> appearance(color = paint, metalness = 4, roughness = 28)
+hood = subtract(hoodBlank, tools = [hoodCut])
+  |> appearance(color = carbon, metalness = 10, roughness = 25)
+greenhouse = appearance(
+  cabinBlank,
+  color = glazing,
+  metalness = 12,
+  roughness = 18,
+)
+rearAeroAndLights = translate(rearModule, x = tailStation, global = true)
+
+frontTrackHalf = 817mm
+rearTrackHalf = 875mm
+frontLeftWheel = clone(wheel)
+  |> translate(
+       x = frontAxle,
+       y = -frontTrackHalf,
+       z = wheelRadius,
+       global = true,
+     )
+rearLeftWheel = clone(wheel)
+  |> translate(
+       x = rearAxle,
+       y = -rearTrackHalf,
+       z = wheelRadius,
+       global = true,
+     )
+frontRightWheel = clone(wheel)
+  |> rotate(yaw = 180deg, global = true)
+  |> translate(
+       x = frontAxle,
+       y = frontTrackHalf,
+       z = wheelRadius,
+       global = true,
+     )
+rearRightWheel = wheel
+  |> rotate(yaw = 180deg, global = true)
+  |> translate(
+       x = rearAxle,
+       y = rearTrackHalf,
+       z = wheelRadius,
+       global = true,
+     )

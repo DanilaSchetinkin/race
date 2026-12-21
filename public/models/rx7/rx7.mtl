@@ -1,0 +1,755 @@
+# 
+# Wavefront material file
+# Converted by the DEEP Exploration  Deep Exploration 5.5 5.5.3.2642 Release
+# Right Hemisphere, LTD
+# http://www.righthemisphere.com/
+# 
+
+newmtl window_glass
+Ka 0.02 0.025 0.03
+Kd 0.18 0.22 0.26
+Ks 0.85 0.88 0.92
+illum 2
+Ns 96
+d 0.32
+
+newmtl wireframe_color_0x9AB9E5
+Ka 0.117647 0.117647 0.117647
+Kd 0.603922 0.72549 0.898039
+Ks 0.752941 0.752941 0.752941
+illum 2
+Ns 8
+
+newmtl wireframe_color_0xD59AE5
+Ka 0.117647 0.117647 0.117647
+Kd 0.835294 0.603922 0.898039
+Ks 0.752941 0.752941 0.752941
+illum 2
+Ns 8
+
+newmtl matte
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd cf.png
+
+newmtl window_glass0
+Ka 0.02 0.025 0.03
+Kd 0.18 0.22 0.26
+Ks 0.85 0.88 0.92
+illum 2
+Ns 96
+d 0.32
+
+newmtl e7f7c111__spec_01
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.611765 0.611765 0.611765
+illum 2
+Ns 39.3966
+map_Kd e7f7c111.png
+
+newmtl plastic__spec_01
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl matte__ff01
+Ka 0.04 0.04 0.045
+Kd 0.06 0.06 0.065
+Ks 0.99 0.99 0.99
+illum 2
+Ns 32
+
+newmtl Dark_paint
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl Light_color
+Ka 0.42 0.22 0.04
+Kd 0.93 0.50 0.09
+Ks 0.854902 0.854902 0.854902
+illum 2
+Ns 24.2515
+
+newmtl mirror
+Ka 0.717647 0.792157 0.792157
+Kd 0.717647 0.792157 0.792157
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl Material__155
+Ka 0.698039 0.698039 0.698039
+Kd 0.698039 0.698039 0.698039
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl window_glass1
+Ka 0.02 0.025 0.03
+Kd 0.18 0.22 0.26
+Ks 0.85 0.88 0.92
+illum 2
+Ns 96
+d 0.32
+
+newmtl e7f7c111__spec_010
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.611765 0.611765 0.611765
+illum 2
+Ns 39.3966
+map_Kd e7f7c111.png
+
+newmtl plastic__spec_010
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl matte__ff010
+Ka 0.04 0.04 0.045
+Kd 0.06 0.06 0.065
+Ks 0.99 0.99 0.99
+illum 2
+Ns 32
+
+newmtl Dark_paint0
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl Light_color0
+Ka 0.42 0.22 0.04
+Kd 0.93 0.50 0.09
+Ks 0.854902 0.854902 0.854902
+illum 2
+Ns 24.2515
+
+newmtl mirror0
+Ka 0.717647 0.792157 0.792157
+Kd 0.717647 0.792157 0.792157
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl Material__144
+Ka 0.02 0.025 0.03
+Kd 0.18 0.22 0.26
+Ks 0.85 0.88 0.92
+illum 2
+Ns 96
+d 0.32
+
+newmtl HL_glss
+Ka 0.08 0.09 0.10
+Kd 0.28 0.30 0.34
+Ks 0.99 0.99 0.99
+illum 2
+Ns 59.7141
+d 0.34
+
+newmtl chrome
+Ka 0.286275 0.286275 0.286275
+Kd 0.286275 0.286275 0.286275
+Ks 0.803922 0.803922 0.803922
+illum 2
+Ns 32
+
+newmtl plastic__spec_011
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl Dark_paint1
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl Light_color1
+Ka 0.42 0.22 0.04
+Kd 0.93 0.50 0.09
+Ks 0.854902 0.854902 0.854902
+illum 2
+Ns 24.2515
+
+newmtl bottom
+Ka 0.02 0.02 0.022
+Kd 0.035 0.035 0.038
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl vs_batch__spec_01
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 36.7583
+map_Kd vs_batch.png
+
+newmtl cf
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd plastic.png
+
+newmtl hdlightbulbs__e01
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 157.586
+map_Kd hdlightbulbs.png
+
+newmtl glass
+Ka 0.02 0.025 0.03
+Kd 0.18 0.22 0.26
+Ks 0.85 0.88 0.92
+illum 2
+Ns 96
+d 0.26
+
+newmtl veilside_grilla01
+Ka 0.196078 0.196078 0.196078
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 137.187
+map_Kd veilside_grilla.png
+
+newmtl Material__100
+Ka 0.286275 0.286275 0.286275
+Kd 0.286275 0.286275 0.286275
+Ks 0.803922 0.803922 0.803922
+illum 2
+Ns 32
+
+newmtl engine01
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd engine.png
+
+newmtl a8204fd4__spec_01
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.611765 0.611765 0.611765
+illum 2
+Ns 119.428
+map_Kd a8204fd4.png
+
+newmtl plastic__spec_012
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl Dark_paint2
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl Light_color2
+Ka 0.42 0.22 0.04
+Kd 0.93 0.50 0.09
+Ks 0.854902 0.854902 0.854902
+illum 2
+Ns 24.2515
+
+newmtl texture_badging01
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd texture_badging_copy.png
+
+newmtl plate
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd plate.png
+
+newmtl Material__111
+Ka 0.698039 0.698039 0.698039
+Kd 0.698039 0.698039 0.698039
+Ks 0.611765 0.611765 0.611765
+illum 2
+Ns 119.428
+
+newmtl carpet__spec_01
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 27.8576
+map_Kd carpet.png
+
+newmtl plastic__spec_013
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl Dark_paint3
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl Material__133
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 27.8576
+
+newmtl plastic__spec_014
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl Dark_paint4
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl Light_color3
+Ka 0.42 0.22 0.04
+Kd 0.93 0.50 0.09
+Ks 0.854902 0.854902 0.854902
+illum 2
+Ns 24.2515
+
+newmtl Material__122
+Ka 0.745098 0.745098 0.745098
+Kd 0.745098 0.745098 0.745098
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+
+newmtl veilside_white_01
+Ka 0.0392157 0.0823529 0.101961
+Kd 0.14 0.16 0.20
+Ks 0.99 0.99 0.99
+illum 2
+Ns 90.5097
+d 0.32
+
+newmtl plastic__spec_015
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl cgplate
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 181.019
+map_Kd plate.png
+
+newmtl Material__88
+Ka 0.745098 0.745098 0.745098
+Kd 0.745098 0.745098 0.745098
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+
+newmtl Dark_paint5
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl veilside_white_010
+Ka 0.0392157 0.0823529 0.101961
+Kd 0.14 0.16 0.20
+Ks 0.99 0.99 0.99
+illum 2
+Ns 90.5097
+d 0.32
+
+newmtl Material__77
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl matte0
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd cf.png
+
+newmtl a8204fd4__spec_010
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.611765 0.611765 0.611765
+illum 2
+Ns 119.428
+map_Kd a8204fd4.png
+
+newmtl cb11f04b01
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd cb11f04b.png
+
+newmtl d4ac01
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd d4ac8073.png
+
+newmtl rx7_engine__spe01
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.611765 0.611765 0.611765
+illum 2
+Ns 34.2967
+map_Kd rx7_engine.png
+
+newmtl matte1
+Ka 0.533333 0.0509804 0.0509804
+Kd 0.533333 0.0509804 0.0509804
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl matte__c01
+Ka 0.270588 0.270588 0.270588
+Kd 0.270588 0.270588 0.270588
+Ks 0.99 0.99 0.99
+illum 2
+Ns 9.84915
+d 0.77
+
+newmtl plastic__spec_016
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl matte__ff011
+Ka 0.04 0.04 0.045
+Kd 0.06 0.06 0.065
+Ks 0.99 0.99 0.99
+illum 2
+Ns 32
+
+newmtl Dark_paint6
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl Light_color4
+Ka 0.42 0.22 0.04
+Kd 0.93 0.50 0.09
+Ks 0.854902 0.854902 0.854902
+illum 2
+Ns 24.2515
+
+newmtl bottom0
+Ka 0.02 0.02 0.022
+Kd 0.035 0.035 0.038
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl mirror1
+Ka 0.717647 0.792157 0.792157
+Kd 0.717647 0.792157 0.792157
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl chrome0
+Ka 0.72549 0.72549 0.72549
+Kd 0.72549 0.72549 0.72549
+Ks 0.99 0.99 0.99
+illum 2
+Ns 6.98515
+
+newmtl texture_badging010
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd texture_badging_copy.png
+
+newmtl a_8b3a8fb5__spec_01
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 78.7932
+map_Kd 8b3a8fb5.png
+
+newmtl rx7_kit00_brake01
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 128
+map_Kd rx7_kit00_brakelight_off.png
+
+newmtl glass0
+Ka 0.02 0.025 0.03
+Kd 0.18 0.22 0.26
+Ks 0.85 0.88 0.92
+illum 2
+Ns 96
+d 0.26
+
+newmtl Material__66
+Ka 0.698039 0.698039 0.698039
+Kd 0.698039 0.698039 0.698039
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl brake__spec_01
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 103.968
+map_Kd brake.png
+
+newmtl plastic__spec_017
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl dash_c01
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd dash_c.png
+
+newmtl chrome_lake__sp01
+Ka 0.55 0.55 0.58
+Kd 0.72 0.73 0.76
+Ks 0.99 0.99 0.99
+illum 2
+Ns 6.98515
+d 0.85
+
+newmtl matte2
+Ka 0.533333 0.0509804 0.0509804
+Kd 0.533333 0.0509804 0.0509804
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl plastic__spec_018
+Ka 0.745098 0.745098 0.745098
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 103.968
+map_Kd plastic.png
+
+newmtl matte__ff012
+Ka 0.04 0.04 0.045
+Kd 0.06 0.06 0.065
+Ks 0.99 0.99 0.99
+illum 2
+Ns 32
+
+newmtl Dark_paint7
+Ka 0.03 0.03 0.035
+Kd 0.045 0.045 0.05
+Ks 0.847059 0.847059 0.847059
+illum 2
+Ns 18.3792
+
+newmtl Light_color5
+Ka 0.42 0.22 0.04
+Kd 0.93 0.50 0.09
+Ks 0.854902 0.854902 0.854902
+illum 2
+Ns 24.2515
+
+newmtl rx7_kit00_brake010
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 128
+map_Kd rx7_kit00_brakelight_off.png
+
+newmtl vehiclelights04
+Ka 0 0.0627451 0.133333
+Kd 0 0.0627451 0.133333
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+d 0.5
+
+newmtl Material__46
+Ka 0.533333 0.0509804 0.0509804
+Kd 0.533333 0.0509804 0.0509804
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl matte3
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+map_Kd cf.png
+
+newmtl veilside
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.698039 0.698039 0.698039
+illum 2
+Ns 12.996
+map_Kd veilside.png
+
+newmtl a_32d8b07d__spec_01
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.807843 0.807843 0.807843
+illum 2
+Ns 19.6983
+map_Kd 32d8b07d.png
+
+newmtl a_98245ec6__spec_01
+Ka 0.0862745 0.0862745 0.0862745
+Kd 1 1 1
+Ks 0.737255 0.737255 0.737255
+illum 2
+Ns 25.9921
+map_Kd carpet.png
+
+newmtl e7f7c111__spec_011
+Ka 0.698039 0.698039 0.698039
+Kd 1 1 1
+Ks 0.611765 0.611765 0.611765
+illum 2
+Ns 39.3966
+map_Kd e7f7c111.png
+
+newmtl carpet__spec_010
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 27.8576
+map_Kd carpet.png
+
+newmtl chrome1
+Ka 0.286275 0.286275 0.286275
+Kd 0.286275 0.286275 0.286275
+Ks 0.803922 0.803922 0.803922
+illum 2
+Ns 32
+
+newmtl Material__35
+Ka 0.698039 0.698039 0.698039
+Kd 0.698039 0.698039 0.698039
+Ks 0.99 0.99 0.99
+illum 2
+Ns 63.7064
+
+newmtl material01
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 36.7583
+map_Kd ae6xlde.png
+
+newmtl a_6cce7dad__spec_01
+Ka 0.286275 0.286275 0.286275
+Kd 1 1 1
+Ks 0.74902 0.74902 0.74902
+illum 2
+Ns 12.1257
+map_Kd 6cce7dad.png
+
+newmtl veilside_rim__e01
+Ka 1 1 1
+Kd 1 1 1
+Ks 0.99 0.99 0.99
+illum 2
+Ns 119.428
+map_Kd veilside_rim.png
+
+newmtl new_wheel_side01
+Ka 1 1 1
+Kd 1 1 1
+Ks 1 1 1
+illum 2
+Ns 19.6983
+map_Kd new_wheel_side.png
+
+newmtl Material__166
+Ka 0.286275 0.286275 0.286275
+Kd 0.286275 0.286275 0.286275
+Ks 0.74902 0.74902 0.74902
+illum 2
+Ns 12.1257

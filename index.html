@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ночной Токио</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Geist+Mono:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="panel">
+          <div class="label">Счёт дрифта</div>
+          <div id="score" class="mono big">0</div>
+          <div id="combo" class="combo">Комбо x1</div>
+        </div>
+        <div class="panel event-panel">
+          <div class="label">Круг в заносе</div>
+          <div id="event-progress" class="mono big">0%</div>
+          <div id="event-clips" class="combo">Клипы 0</div>
+        </div>
+        <div class="panel right">
+          <div class="label">Скорость</div>
+          <div class="speed-row">
+            <span id="speed" class="mono big">0</span>
+            <span class="unit">км/ч</span>
+          </div>
+          <div id="car-name" class="car-name">KAZE</div>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div id="drift-meter" class="drift-meter">
+          <div class="label">Угол</div>
+          <div class="meter-track">
+            <div id="meter-fill" class="meter-fill"></div>
+          </div>
+          <div id="angle" class="mono">0°</div>
+        </div>
+        <div class="hint">W газ · S тормоз · A D руль · Пробел ручник · R на этаж · C камера · Esc гараж</div>
+      </div>
+    </div>
+
+    <div id="garage" class="overlay garage-overlay">
+      <div class="garage-card">
+        <p class="eyebrow">Площадка выбора</p>
+        <h1>Ночной Токио</h1>
+        <p class="lead">Машина стоит в том же паркинге. Выберите купе и выезжайте на круг по трём этажам.</p>
+
+        <div id="car-list" class="car-list"></div>
+        <div id="car-specs" class="car-specs"></div>
+
+        <button id="start-btn" class="start-btn" type="button">Выехать на круг</button>
+        <p class="controls-note">Клавиатура: газ, руль, ручник. Камера смотрит из-за машины.</p>
+      </div>
+    </div>
+
+    <div id="finish" class="overlay finish-overlay hidden">
+      <div class="garage-card finish-card">
+        <p class="eyebrow">Круг закрыт</p>
+        <h1>Финиш</h1>
+        <p id="finish-lead" class="lead">Круг в заносе пройден.</p>
+        <div class="finish-stats">
+          <div>
+            <div class="label">Счёт</div>
+            <div id="finish-score" class="mono big">0</div>
+          </div>
+          <div>
+            <div class="label">Клипы</div>
+            <div id="finish-clips" class="mono big">0</div>
+          </div>
+        </div>
+        <button id="again-btn" class="start-btn" type="button">Ещё круг</button>
+        <button id="garage-btn" class="ghost-btn" type="button">В гараж</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

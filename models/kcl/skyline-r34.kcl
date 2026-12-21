@@ -1,0 +1,587 @@
+// Nissan Skyline GT-R R34
+// 1:24 film exterior with wheels, lighting, aero and livery.
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import "coachwork.kcl" as coachwork
+
+silver = "#D8E2ED"
+blue = "#1261E7"
+ink = "#111821"
+lens = "#BCE6F2"
+axleSpacing = (2665mm / 24): mm
+
+fn panel(sketchPlane, width: number(mm), height: number(mm), sweep: number(mm), thickness: number(mm)) {
+  flat = sketch(on = sketchPlane) {
+    lower = line(start = [var 0mm, var 0mm], end = [var 12mm, var 0mm])
+    side = line(start = [var 12mm, var 0mm], end = [var 13mm, var 5mm])
+    upper = line(start = [var 13mm, var 5mm], end = [var 1mm, var 5mm])
+    closing = line(start = [var 1mm, var 5mm], end = [var 0mm, var 0mm])
+    coincident([lower.start, ORIGIN])
+    coincident([lower.end, side.start])
+    coincident([side.end, upper.start])
+    coincident([upper.end, closing.start])
+    coincident([closing.end, lower.start])
+    horizontal(lower)
+    horizontal(upper)
+    parallel([side, closing])
+    horizontalDistance([lower.start, lower.end]) == width
+    verticalDistance([lower.start, closing.start]) == height
+    horizontalDistance([lower.start, closing.start]) == sweep
+  }
+  profile = region(segments = [flat.lower, flat.side], intersectionIndex = -1, direction = CCW)
+  solidPanel = extrude(profile, length = thickness, symmetric = true)
+  hide(flat)
+  return solidPanel
+}
+
+fn puck(sketchPlane, radiusValue: number(mm), thickness: number(mm)) {
+  faceSketch = sketch(on = sketchPlane) {
+    rim = circle(center = [var 0mm, var 0mm], start = [var 5mm, var 0mm])
+    coincident([rim.center, ORIGIN])
+    horizontalDistance([rim.center, rim.start]) == radiusValue
+    verticalDistance([rim.center, rim.start]) == 0mm
+  }
+  faceRegion = region(segments = [faceSketch.rim])
+  solidDisc = extrude(faceRegion, length = thickness, symmetric = true)
+  hide(faceSketch)
+  return solidDisc
+}
+
+// Front fascia.
+intake = panel(
+  sketchPlane = YZ,
+  width = 31mm,
+  height = 8mm,
+  sweep = 0mm,
+  thickness = 1.3mm,
+)
+  |> translate(
+       x = -95.6mm,
+       y = -15.5mm,
+       z = 11.5mm,
+       global = true,
+     )
+  |> appearance(color = ink, roughness = 85)
+grille = panel(
+  sketchPlane = YZ,
+  width = 25mm,
+  height = 4.5mm,
+  sweep = 0mm,
+  thickness = 1.2mm,
+)
+  |> translate(
+       x = -95.1mm,
+       y = -12.5mm,
+       z = 23.8mm,
+       global = true,
+     )
+  |> appearance(color = ink, roughness = 80)
+headlightBezel = panel(
+  sketchPlane = YZ,
+  width = 16.5mm,
+  height = 6mm,
+  sweep = 0.6mm,
+  thickness = 1.9mm,
+)
+  |> translate(
+       x = -94.85mm,
+       y = -30.5mm,
+       z = 23.3mm,
+       global = true,
+     )
+  |> appearance(color = ink)
+headlightBezels = patternLinear3d(
+  headlightBezel,
+  instances = 2,
+  distance = 44mm,
+  axis = Y,
+)
+headlight = panel(
+  sketchPlane = YZ,
+  width = 15mm,
+  height = 4.6mm,
+  sweep = 0.4mm,
+  thickness = 0.65mm,
+)
+  |> translate(
+       x = -95.95mm,
+       y = -29.65mm,
+       z = 24mm,
+       global = true,
+     )
+  |> appearance(color = lens, roughness = 22)
+headlights = patternLinear3d(
+  headlight,
+  instances = 2,
+  distance = 44mm,
+  axis = Y,
+)
+projector = puck(sketchPlane = YZ, radiusValue = 1.48mm, thickness = 0.4mm)
+  |> translate(
+       x = -96.35mm,
+       y = -26.5mm,
+       z = 26.2mm,
+       global = true,
+     )
+  |> appearance(color = "#EAF8FD", roughness = 23)
+projectorPair = patternLinear3d(
+  projector,
+  instances = 2,
+  distance = 6mm,
+  axis = Y,
+)
+projectors = patternLinear3d(
+  projectorPair,
+  instances = 2,
+  distance = 44mm,
+  axis = Y,
+)
+sideVent = panel(
+  sketchPlane = YZ,
+  width = 9mm,
+  height = 4.5mm,
+  sweep = 0mm,
+  thickness = 1.15mm,
+)
+  |> translate(
+       x = -95.45mm,
+       y = -29mm,
+       z = 13mm,
+       global = true,
+     )
+  |> appearance(color = ink)
+sideVents = patternLinear3d(
+  sideVent,
+  instances = 2,
+  distance = 49mm,
+  axis = Y,
+)
+splitter = panel(
+  sketchPlane = XY,
+  width = 5.8mm,
+  height = 64mm,
+  sweep = 0mm,
+  thickness = 1.3mm,
+)
+  |> translate(
+       x = -96.7mm,
+       y = -32mm,
+       z = 7.15mm,
+       global = true,
+     )
+  |> appearance(color = ink, roughness = 70)
+
+// Skyline quad rear lights and lower rear trim.
+fn tailLamp(radiusValue: number(mm), lane: number(mm)) {
+  bezel = puck(sketchPlane = YZ, radiusValue = radiusValue + 0.38mm, thickness = 1.35mm)
+    |> translate(
+         x = 95.1mm,
+         y = lane,
+         z = 25.3mm,
+         global = true,
+       )
+    |> appearance(color = "#3B1724")
+  redRing = puck(sketchPlane = YZ, radiusValue = radiusValue, thickness = 0.7mm)
+    |> translate(
+         x = 95.95mm,
+         y = lane,
+         z = 25.3mm,
+         global = true,
+       )
+    |> appearance(color = "#D32634", roughness = 25)
+  centerLens = puck(sketchPlane = YZ, radiusValue = radiusValue - 1.2mm, thickness = 0.4mm)
+    |> translate(
+         x = 96.45mm,
+         y = lane,
+         z = 25.3mm,
+         global = true,
+       )
+    |> appearance(color = "#83192E", roughness = 26)
+  return [bezel, redRing, centerLens]
+}
+tailOuterLeft = tailLamp(radiusValue = 4.25mm, lane = -26mm)
+tailOuterRight = tailLamp(radiusValue = 4.25mm, lane = 26mm)
+tailInnerLeft = tailLamp(radiusValue = 3.35mm, lane = -16.9mm)
+tailInnerRight = tailLamp(radiusValue = 3.35mm, lane = 16.9mm)
+plateTrim = panel(
+  sketchPlane = YZ,
+  width = 15.5mm,
+  height = 4.7mm,
+  sweep = 0mm,
+  thickness = 0.8mm,
+)
+  |> translate(
+       x = 95.6mm,
+       y = -7.75mm,
+       z = 14.2mm,
+       global = true,
+     )
+  |> appearance(color = ink)
+plate = panel(
+  sketchPlane = YZ,
+  width = 12mm,
+  height = 3.3mm,
+  sweep = 0mm,
+  thickness = 0.55mm,
+)
+  |> translate(
+       x = 96.25mm,
+       y = -6mm,
+       z = 14.9mm,
+       global = true,
+     )
+  |> appearance(color = "#ECE6D1")
+exhaust = puck(sketchPlane = YZ, radiusValue = 2.7mm, thickness = 5.5mm)
+  |> translate(
+       x = 94.1mm,
+       y = -23.5mm,
+       z = 6.8mm,
+       global = true,
+     )
+  |> appearance(color = silver, metalness = 58)
+exhaustInset = puck(sketchPlane = YZ, radiusValue = 1.94mm, thickness = 0.32mm)
+  |> translate(
+       x = 96.9mm,
+       y = -23.5mm,
+       z = 6.8mm,
+       global = true,
+     )
+  |> appearance(color = ink)
+
+// Rear wing and its two swept risers.
+wingStand = panel(
+  sketchPlane = XZ,
+  width = 7.6mm,
+  height = 14.4mm,
+  sweep = 7.4mm,
+  thickness = 2mm,
+)
+  |> translate(
+       x = 72mm,
+       y = -18mm,
+       z = 33.7mm,
+       global = true,
+     )
+  |> appearance(color = ink, roughness = 47)
+wingStands = patternLinear3d(
+  wingStand,
+  instances = 2,
+  distance = 36mm,
+  axis = Y,
+)
+wingBlade = panel(
+  sketchPlane = XY,
+  width = 13mm,
+  height = 69mm,
+  sweep = 0mm,
+  thickness = 1.7mm,
+)
+  |> rotate(pitch = -5deg, global = true)
+  |> translate(
+       x = 78mm,
+       y = -34.5mm,
+       z = 47.5mm,
+       global = true,
+     )
+  |> appearance(color = blue, roughness = 31)
+wingTip = panel(
+  sketchPlane = XZ,
+  width = 12mm,
+  height = 5.4mm,
+  sweep = -2.8mm,
+  thickness = 1.5mm,
+)
+  |> translate(
+       x = 80.5mm,
+       y = -34.6mm,
+       z = 45.6mm,
+       global = true,
+     )
+  |> appearance(color = blue)
+wingTips = patternLinear3d(
+  wingTip,
+  instances = 2,
+  distance = 69.2mm,
+  axis = Y,
+)
+
+// Six-spoke alloy wheel faces.
+rimLip = puck(sketchPlane = XZ, radiusValue = 10.65mm, thickness = 0.76mm)
+  |> appearance(color = silver, metalness = 47)
+rimBed = puck(sketchPlane = XZ, radiusValue = 9.75mm, thickness = 0.36mm)
+  |> translate(y = -0.51mm, global = true)
+  |> appearance(color = "#272E39", roughness = 69)
+spoke = panel(
+  sketchPlane = XZ,
+  width = 8.15mm,
+  height = 1.55mm,
+  sweep = 0.55mm,
+  thickness = 0.56mm,
+)
+  |> translate(
+       x = 1.25mm,
+       y = -0.75mm,
+       z = -0.75mm,
+       global = true,
+     )
+  |> appearance(color = silver, metalness = 42)
+spokes = patternCircular3d(
+  spoke,
+  instances = 6,
+  axis = Y,
+  center = [0mm, 0mm, 0mm],
+  arcDegrees = 360deg,
+  rotateDuplicates = true,
+)
+hub = puck(sketchPlane = XZ, radiusValue = 2.35mm, thickness = 0.78mm)
+  |> translate(y = -0.82mm, global = true)
+  |> appearance(color = "#ABB6C5", metalness = 48)
+wheelFace = concat([rimLip, rimBed, hub], items = spokes)
+rightFrontFace = clone(wheelFace)
+  |> rotate(yaw = 180deg, global = true)
+  |> translate(
+       x = -axleSpacing / 2,
+       y = 37.45mm,
+       z = 13.8mm,
+       global = true,
+     )
+leftFrontFace = translate(
+  wheelFace,
+  x = -axleSpacing / 2,
+  y = -37.45mm,
+  z = 13.8mm,
+  global = true,
+)
+leftFaces = patternLinear3d(
+  leftFrontFace,
+  instances = 2,
+  distance = axleSpacing,
+  axis = X,
+)
+rightFaces = patternLinear3d(
+  rightFrontFace,
+  instances = 2,
+  distance = axleSpacing,
+  axis = X,
+)
+
+// Twin hood stripes and their continuation down the nose.
+hoodStripe = panel(
+  sketchPlane = XY,
+  width = 49.8mm,
+  height = 8.2mm,
+  sweep = 0mm,
+  thickness = 0.26mm,
+)
+  |> translate(
+       x = -88.2mm,
+       y = -11.1mm,
+       z = 33.88mm,
+       global = true,
+     )
+  |> appearance(color = blue, roughness = 38)
+hoodStripes = patternLinear3d(
+  hoodStripe,
+  instances = 2,
+  distance = 14mm,
+  axis = Y,
+)
+hoodEdgeStripe = panel(
+  sketchPlane = XY,
+  width = 7.78mm,
+  height = 8.2mm,
+  sweep = 0mm,
+  thickness = 0.32mm,
+)
+  |> rotate(pitch = -30.81deg, global = true)
+  |> translate(
+       x = -94.85mm,
+       y = -11.1mm,
+       z = 29.84mm,
+       global = true,
+     )
+  |> appearance(color = blue, roughness = 38)
+hoodEdgeStripes = patternLinear3d(
+  hoodEdgeStripe,
+  instances = 2,
+  distance = 14mm,
+  axis = Y,
+)
+frontStripe = panel(
+  sketchPlane = YZ,
+  width = 8.2mm,
+  height = 1.65mm,
+  sweep = 0mm,
+  thickness = 0.55mm,
+)
+  |> translate(
+       x = -95.35mm,
+       y = -11.1mm,
+       z = 28.25mm,
+       global = true,
+     )
+  |> appearance(color = blue)
+frontStripes = patternLinear3d(
+  frontStripe,
+  instances = 2,
+  distance = 14mm,
+  axis = Y,
+)
+lowerStripe = panel(
+  sketchPlane = YZ,
+  width = 8.2mm,
+  height = 3.4mm,
+  sweep = 0mm,
+  thickness = 0.86mm,
+)
+  |> translate(
+       x = -96.55mm,
+       y = -11.1mm,
+       z = 7.1mm,
+       global = true,
+     )
+  |> appearance(color = blue)
+lowerStripes = patternLinear3d(
+  lowerStripe,
+  instances = 2,
+  distance = 14mm,
+  axis = Y,
+)
+
+// Rising diagonal graphics and blue rocker accents.
+fn flankDecal(width: number(mm), height: number(mm), sweep: number(mm), station: number(mm), elevation: number(mm)) {
+  template = panel(
+    sketchPlane = XZ,
+    width = width,
+    height = height,
+    sweep = sweep,
+    thickness = 0.26mm,
+  )
+    |> appearance(color = blue, roughness = 43)
+  skinY = 37.28mm + (elevation - 12mm) * 0.0337
+  right = clone(template)
+    |> rotate(roll = -1.93deg, global = true)
+    |> translate(
+         x = station,
+         y = skinY,
+         z = elevation,
+         global = true,
+       )
+  left = template
+    |> rotate(roll = 1.93deg, global = true)
+    |> translate(
+         x = station,
+         y = -skinY,
+         z = elevation,
+         global = true,
+       )
+  return [left, right]
+}
+rockers = flankDecal(
+  width = 74mm,
+  height = 2mm,
+  sweep = 1.2mm,
+  station = -37mm,
+  elevation = 12.2mm,
+)
+smallSlash = flankDecal(
+  width = 5.1mm,
+  height = 4mm,
+  sweep = 4.9mm,
+  station = -37.2mm,
+  elevation = 16.8mm,
+)
+smallSlashes = patternLinear3d(
+  smallSlash,
+  instances = 4,
+  distance = 27mm,
+  axis = X,
+)
+mediumSlash = flankDecal(
+  width = 6.6mm,
+  height = 6.4mm,
+  sweep = 8.8mm,
+  station = -2mm,
+  elevation = 17.2mm,
+)
+mediumSlashes = patternLinear3d(
+  mediumSlash,
+  instances = 3,
+  distance = 23mm,
+  axis = X,
+)
+largeSlash = flankDecal(
+  width = 10.7mm,
+  height = 6.1mm,
+  sweep = 8mm,
+  station = 24.8mm,
+  elevation = 21.8mm,
+)
+rearSlash = flankDecal(
+  width = 8mm,
+  height = 3.8mm,
+  sweep = 5mm,
+  station = 69.8mm,
+  elevation = 25.7mm,
+)
+
+// Door mirrors and quarter-window pillars.
+mirrorStem = panel(
+  sketchPlane = XY,
+  width = 3mm,
+  height = 6mm,
+  sweep = 0mm,
+  thickness = 1.5mm,
+)
+  |> translate(
+       x = -27mm,
+       y = -36.6mm,
+       z = 38.1mm,
+       global = true,
+     )
+  |> appearance(color = ink)
+mirrorStems = patternLinear3d(
+  mirrorStem,
+  instances = 2,
+  distance = 67.2mm,
+  axis = Y,
+)
+mirrorCap = puck(sketchPlane = YZ, radiusValue = 2.5mm, thickness = 5.2mm)
+  |> scale(y = 1.45, z = 0.78, global = false)
+  |> translate(
+       x = -25mm,
+       y = -36.1mm,
+       z = 39.25mm,
+       global = true,
+     )
+  |> appearance(color = silver, metalness = 42)
+mirrors = patternLinear3d(
+  mirrorCap,
+  instances = 2,
+  distance = 72.2mm,
+  axis = Y,
+)
+pillar = panel(
+  sketchPlane = XZ,
+  width = 2.3mm,
+  height = 21mm,
+  sweep = -3.6mm,
+  thickness = 0.52mm,
+)
+  |> appearance(color = silver, metalness = 38)
+rightPillar = clone(pillar)
+  |> rotate(roll = 9.75deg, global = true)
+  |> translate(
+       x = 17mm,
+       y = 32mm,
+       z = 33.8mm,
+       global = true,
+     )
+leftPillar = pillar
+  |> rotate(roll = -9.75deg, global = true)
+  |> translate(
+       x = 17mm,
+       y = -32mm,
+       z = 33.8mm,
+       global = true,
+     )

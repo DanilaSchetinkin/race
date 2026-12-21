@@ -1,0 +1,85 @@
+function wrapIndexDelta(from, to, count) {
+  let delta = to - from;
+  if (delta < -count / 2) delta += count;
+  if (delta > count / 2) delta -= count;
+  return delta;
+}
+
+export function createLapEvent(world) {
+  const sampleCount = world.samples.length;
+  const spawnHit = world.nearest(world.spawn.x, world.spawn.z, world.spawn.y || 0);
+  const clipSeen = new Set();
+
+  let lastIndex = spawnHit.index;
+  let progress = 0;
+  let armed = false;
+  let finished = false;
+  let clips = 0;
+  let clipWait = 0;
+  let lastClip = 0;
+
+  function snapshot() {
+    return {
+      progress: Math.min(1, progress / sampleCount),
+      clips,
+      lastClip,
+      finished,
+      armed,
+    };
+  }
+
+  function reset() {
+    lastIndex = spawnHit.index;
+    progress = 0;
+    armed = false;
+    finished = false;
+    clips = 0;
+    clipWait = 0;
+    lastClip = 0;
+    clipSeen.clear();
+    return snapshot();
+  }
+
+  function update(state, crashed, dt) {
+    lastClip = 0;
+    if (finished) return snapshot();
+
+    clipWait = Math.max(0, clipWait - dt);
+    const hit = world.nearest(state.x, state.z, state.y || 0);
+    const nearRoute = hit.dist < world.roadHalf + 8;
+
+    if (nearRoute) {
+      const delta = wrapIndexDelta(lastIndex, hit.index, sampleCount);
+      if (delta > 0 && delta < 28) {
+        progress += delta;
+        lastIndex = hit.index;
+      }
+    }
+
+    if (progress > sampleCount * 0.12) armed = true;
+
+    const markers = world.driftZone.clipMarkers;
+    for (let i = 0; i < markers.length; i += 1) {
+      const marker = markers[i];
+      if (clipSeen.has(i)) continue;
+      if (Math.abs((state.y || 0) - marker.y) > 1.5) continue;
+      const dist = Math.hypot(state.x - marker.x, state.z - marker.z);
+      if (dist < 2.35 && dist > 0.62 && clipWait <= 0 && !crashed) {
+        clipSeen.add(i);
+        clips += 1;
+        lastClip = 1;
+        clipWait = 0.28;
+      }
+    }
+
+    const distStart = Math.hypot(state.x - world.spawn.x, state.z - world.spawn.z);
+    const sameFloor = Math.abs((state.y || 0) - (world.spawn.y || 0)) < 1.2;
+    if (armed && progress >= sampleCount * 0.9 && distStart < 11 && sameFloor) {
+      finished = true;
+    }
+
+    return snapshot();
+  }
+
+  return { reset, update, snapshot };
+}
