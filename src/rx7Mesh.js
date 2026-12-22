@@ -269,7 +269,12 @@ function mountRx7WheelRig(group, visual, name, steer) {
 }
 
 export async function loadRx7Mesh() {
-  if (!templatePromise) templatePromise = buildTemplate();
+  if (!templatePromise) {
+    templatePromise = buildTemplate().catch((error) => {
+      templatePromise = null;
+      throw error;
+    });
+  }
   const template = await templatePromise;
   const visual = template.clone(true);
   const group = new THREE.Group();

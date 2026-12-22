@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Drift King</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -50,6 +50,23 @@
       </div>
     </div>
 
+    <div id="touch" class="touch hidden">
+      <div class="touch-steer">
+        <button class="touch-btn" data-touch="left" type="button">◀</button>
+        <button class="touch-btn" data-touch="right" type="button">▶</button>
+      </div>
+      <div class="touch-tools">
+        <button class="touch-btn touch-small" data-touch="recover" type="button">R</button>
+        <button class="touch-btn touch-small" data-touch="camera" type="button">C</button>
+        <button class="touch-btn touch-small" data-touch="garage" type="button">Гараж</button>
+      </div>
+      <div class="touch-drive">
+        <button class="touch-btn" data-touch="handbrake" type="button">Ручник</button>
+        <button class="touch-btn" data-touch="brake" type="button">Тормоз</button>
+        <button class="touch-btn touch-gas" data-touch="gas" type="button">Газ</button>
+      </div>
+    </div>
+
     <div id="garage" class="overlay garage-overlay">
       <div class="garage-card">
         <p class="eyebrow">Площадка выбора</p>
@@ -61,8 +78,9 @@
         <div id="car-list" class="car-list"></div>
         <div id="car-specs" class="car-specs"></div>
 
+        <p id="load-status" class="load-status" hidden></p>
         <button id="start-btn" class="start-btn" type="button">Выехать на круг</button>
-        <p class="controls-note">Клавиатура: газ, руль, ручник. Камера смотрит из-за машины.</p>
+        <p class="controls-note">Клавиатура или кнопки на экране: газ, руль, ручник.</p>
       </div>
     </div>
 

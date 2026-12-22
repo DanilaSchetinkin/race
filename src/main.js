@@ -45,6 +45,8 @@ const eventClipsEl = document.querySelector("#event-clips");
 const finishScoreEl = document.querySelector("#finish-score");
 const finishClipsEl = document.querySelector("#finish-clips");
 const finishLeadEl = document.querySelector("#finish-lead");
+const loadStatusEl = document.querySelector("#load-status");
+const touchEl = document.querySelector("#touch");
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -115,12 +117,13 @@ function rebuildLapEvent() {
 }
 
 let selected = CARS[0];
-let mesh = createVehicleMesh(selected);
+let mesh = { group: new THREE.Group(), wheels: [] };
 mesh.group.userData.keep = true;
 scene.add(mesh.group);
 let state = createVehicleState(selected, world.spawn);
 syncVehicleMesh(mesh, state, 0);
 let meshToken = 0;
+let meshReady = false;
 
 async function buildMesh(car) {
   if (car.model === "rx7") return loadRx7Mesh();
@@ -128,7 +131,11 @@ async function buildMesh(car) {
 }
 
 const keys = new Set();
+const touch = { left: false, right: false, gas: false, brake: false, handbrake: false };
 const input = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+function wantsTouchPad() {
+  return window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0 || window.innerWidth <= 720;
+}
 let playing = false;
 let finished = false;
 let cameraMode = 0;
@@ -217,19 +224,41 @@ function setMap(map) {
   renderGarage();
 }
 
+function setLoadStatus(text) {
+  loadStatusEl.hidden = !text;
+  loadStatusEl.textContent = text || "";
+}
+
+function meshIsReady() {
+  return meshReady && mesh?.wheels?.length;
+}
+
 async function setCar(car) {
   selected = car;
   const token = ++meshToken;
   carNameEl.textContent = selected.name;
   renderGarage();
-  const nextMesh = await buildMesh(selected);
-  if (token !== meshToken) return;
-  scene.remove(mesh.group);
-  mesh = nextMesh;
-  mesh.group.userData.keep = true;
-  scene.add(mesh.group);
-  state = createVehicleState(selected, world.spawn);
-  syncVehicleMesh(mesh, state, 0);
+  meshReady = false;
+  startBtn.disabled = true;
+  setLoadStatus(car.model === "rx7" ? "Загрузка RX-7… На другом компьютере это может занять несколько секунд." : "Загрузка машины…");
+  try {
+    const nextMesh = await buildMesh(selected);
+    if (token !== meshToken) return;
+    scene.remove(mesh.group);
+    mesh = nextMesh;
+    mesh.group.userData.keep = true;
+    scene.add(mesh.group);
+    state = createVehicleState(selected, world.spawn);
+    syncVehicleMesh(mesh, state, 0);
+    meshReady = true;
+    setLoadStatus("");
+  } catch (error) {
+    if (token !== meshToken) return;
+    console.error(error);
+    setLoadStatus("RX-7 не загрузилась. Выберите другую машину или обновите страницу.");
+  } finally {
+    if (token === meshToken) startBtn.disabled = !meshIsReady();
+  }
 }
 
 function hideFinish() {
@@ -247,6 +276,12 @@ function showGarage() {
   lapEvent.reset();
   garage.classList.remove("hidden");
   hud.classList.add("hidden");
+  touchEl.classList.add("hidden");
+}
+
+function syncTouchPad() {
+  const show = playing && wantsTouchPad();
+  touchEl.classList.toggle("hidden", !show);
 }
 
 function cameraCeiling(y) {
@@ -328,10 +363,12 @@ function resetRun() {
 }
 
 function startDrive() {
+  if (!meshIsReady()) return;
   resetRun();
   playing = true;
   garage.classList.add("hidden");
   hud.classList.remove("hidden");
+  syncTouchPad();
   snapCamera();
   audio.start();
 }
@@ -342,6 +379,7 @@ function showFinish(eventState) {
   finishClipsEl.textContent = String(eventState.clips);
   finishLeadEl.textContent = `${selected.name}: ${selectedMap.finish}`;
   finishEl.classList.remove("hidden");
+  touchEl.classList.add("hidden");
 }
 
 function readInput() {
@@ -352,12 +390,12 @@ function readInput() {
     input.handbrake = true;
     return;
   }
-  const left = keys.has("KeyA") || keys.has("ArrowLeft");
-  const right = keys.has("KeyD") || keys.has("ArrowRight");
+  const left = keys.has("KeyA") || keys.has("ArrowLeft") || touch.left;
+  const right = keys.has("KeyD") || keys.has("ArrowRight") || touch.right;
   input.steer = (left ? 1 : 0) + (right ? -1 : 0);
-  input.throttle = keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0;
-  input.brake = keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0;
-  input.handbrake = keys.has("Space");
+  input.throttle = keys.has("KeyW") || keys.has("ArrowUp") || touch.gas ? 1 : 0;
+  input.brake = keys.has("KeyS") || keys.has("ArrowDown") || touch.brake ? 1 : 0;
+  input.handbrake = keys.has("Space") || touch.handbrake;
 }
 
 function wrapAngle(a) {
@@ -444,7 +482,7 @@ function tick(now) {
   lastTime = now;
   readInput();
 
-  if (playing) {
+  if (playing && meshIsReady()) {
     const result = stepVehicle(state, input, dt, world);
     const drifting = updateScore(dt, result.crashed);
     const eventState = lapEvent.update(state, result.crashed, dt);
@@ -498,6 +536,47 @@ startBtn.addEventListener("click", startDrive);
 againBtn.addEventListener("click", startDrive);
 garageBtn.addEventListener("click", showGarage);
 
+function setTouch(name, pressed) {
+  if (name in touch) touch[name] = pressed;
+  const button = touchEl.querySelector(`[data-touch="${name}"]`);
+  if (button) button.classList.toggle("active", pressed);
+}
+
+touchEl.addEventListener("pointerdown", (event) => {
+  const button = event.target.closest("[data-touch]");
+  if (!button) return;
+  event.preventDefault();
+  button.setPointerCapture(event.pointerId);
+  const name = button.dataset.touch;
+  if (name === "recover" && playing && !finished) {
+    resetVehicle(state, world.recover(state));
+    snapCamera();
+    return;
+  }
+  if (name === "camera" && playing) {
+    cameraMode = (cameraMode + 1) % 3;
+    snapCamera();
+    return;
+  }
+  if (name === "garage") {
+    showGarage();
+    return;
+  }
+  setTouch(name, true);
+});
+
+touchEl.addEventListener("pointerup", (event) => {
+  const button = event.target.closest("[data-touch]");
+  if (!button) return;
+  setTouch(button.dataset.touch, false);
+});
+
+touchEl.addEventListener("pointercancel", (event) => {
+  const button = event.target.closest("[data-touch]");
+  if (!button) return;
+  setTouch(button.dataset.touch, false);
+});
+
 window.addEventListener("keydown", (event) => {
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) {
     event.preventDefault();
@@ -544,5 +623,6 @@ window.__race = () => ({
   mode: selectedMode.id,
   kind: world.kind,
   cameraMode,
+  touch: touchEl?.className,
 });
 requestAnimationFrame(tick);

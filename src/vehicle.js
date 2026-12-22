@@ -254,13 +254,15 @@ export function stepVehicle(state, input, dt, world) {
 }
 
 export function syncVehicleMesh(mesh, state, dt) {
+  if (!mesh?.group) return;
   mesh.group.position.set(state.x, state.y || 0, state.z);
   mesh.group.rotation.y = state.yaw;
+  if (!mesh.wheels?.length) return;
   const spin = state.speed * dt * 2.4;
   for (const wheel of mesh.wheels) {
     const spinNode = wheel.userData.spin || wheel;
     spinNode.rotation.x += spin;
   }
-  mesh.wheels[0].rotation.y = state.steerVisual * 0.45;
-  mesh.wheels[1].rotation.y = state.steerVisual * 0.45;
+  if (mesh.wheels[0]) mesh.wheels[0].rotation.y = state.steerVisual * 0.45;
+  if (mesh.wheels[1]) mesh.wheels[1].rotation.y = state.steerVisual * 0.45;
 }
