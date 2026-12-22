@@ -1,0 +1,167 @@
+import * as THREE from "three";
+import { CARS } from "./cars.js";
+import { syncVehicleMesh } from "./vehicle.js";
+
+function makeLabel(text) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, 256, 64);
+  ctx.fillStyle = "rgba(8, 10, 16, 0.72)";
+  ctx.fillRect(16, 12, 224, 40);
+  ctx.font = "600 28px Manrope, sans-serif";
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 128, 34);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(2.4, 0.6, 1);
+  sprite.position.y = 1.85;
+  return sprite;
+}
+
+function placeholderMesh(car) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(car.width, 0.5, car.length),
+    new THREE.MeshStandardMaterial({ color: car.color, metalness: 0.5, roughness: 0.35 }),
+  );
+  body.position.y = 0.42;
+  group.add(body);
+  return { group, wheels: [] };
+}
+
+function lerpAngle(from, to, t) {
+  let delta = to - from;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  return from + delta * t;
+}
+
+export function createRemoteFleet(scene, buildMesh) {
+  const remotes = new Map();
+
+  function ensure(id, profile) {
+    let remote = remotes.get(id);
+    if (remote) return remote;
+    const car = CARS.find((item) => item.id === profile?.car) || CARS[2];
+    remote = {
+      id,
+      carId: car.id,
+      mesh: placeholderMesh(car),
+      label: makeLabel(profile?.name || "Друг"),
+      pose: { x: 0, y: 0, z: 0, yaw: 0, speed: 0, slip: 0, steer: 0 },
+      target: null,
+      token: 0,
+    };
+    remote.mesh.group.userData.keep = true;
+    remote.mesh.group.userData.remote = true;
+    remote.mesh.group.add(remote.label);
+    scene.add(remote.mesh.group);
+    remotes.set(id, remote);
+    loadCar(remote, car);
+    return remote;
+  }
+
+  async function loadCar(remote, car) {
+    const token = ++remote.token;
+    try {
+      const mesh = await buildMesh(car);
+      if (token !== remote.token || !remotes.has(remote.id)) return;
+      scene.remove(remote.mesh.group);
+      remote.mesh.group.remove(remote.label);
+      mesh.group.userData.keep = true;
+      mesh.group.userData.remote = true;
+      mesh.group.add(remote.label);
+      remote.mesh = mesh;
+      scene.add(mesh.group);
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  function setProfile(id, profile) {
+    const remote = ensure(id, profile);
+    if (profile?.name && remote.label.userData.text !== profile.name) {
+      remote.mesh.group.remove(remote.label);
+      remote.label.material.map.dispose();
+      remote.label.material.dispose();
+      remote.label = makeLabel(profile.name);
+      remote.label.userData.text = profile.name;
+      remote.mesh.group.add(remote.label);
+    }
+    if (profile?.car && profile.car !== remote.carId) {
+      const car = CARS.find((item) => item.id === profile.car);
+      if (car) {
+        remote.carId = car.id;
+        loadCar(remote, car);
+      }
+    }
+    return remote;
+  }
+
+  function setPose(id, pose) {
+    const remote = remotes.get(id) || ensure(id, {});
+    remote.target = pose;
+    if (!remote.pose.ready) {
+      remote.pose = { ...pose, ready: true };
+    }
+  }
+
+  function remove(id) {
+    const remote = remotes.get(id);
+    if (!remote) return;
+    remote.token += 1;
+    scene.remove(remote.mesh.group);
+    remotes.delete(id);
+  }
+
+  function clear() {
+    for (const id of [...remotes.keys()]) remove(id);
+  }
+
+  function update(dt) {
+    const blend = 1 - Math.exp(-10 * dt);
+    for (const remote of remotes.values()) {
+      if (!remote.target) continue;
+      const pose = remote.pose;
+      const target = remote.target;
+      pose.x += (target.x - pose.x) * blend;
+      pose.y += ((target.y || 0) - (pose.y || 0)) * blend;
+      pose.z += (target.z - pose.z) * blend;
+      pose.yaw = lerpAngle(pose.yaw, target.yaw, blend);
+      pose.speed = target.speed || 0;
+      pose.slip = target.slip || 0;
+      pose.steerVisual = target.steer || 0;
+      pose.spec = CARS.find((item) => item.id === remote.carId) || CARS[2];
+      syncVehicleMesh(remote.mesh, pose, dt);
+    }
+  }
+
+  function list() {
+    return [...remotes.values()];
+  }
+
+  return { ensure, setProfile, setPose, remove, clear, update, list };
+}
+
+export function spawnForSlot(spawn, slot) {
+  const rightX = Math.cos(spawn.yaw);
+  const rightZ = -Math.sin(spawn.yaw);
+  const offset = (slot - 0.5) * 2.6;
+  return {
+    x: spawn.x + rightX * offset,
+    y: spawn.y || 0,
+    z: spawn.z + rightZ * offset,
+    yaw: spawn.yaw,
+  };
+}

@@ -17,7 +17,10 @@ import {
 import { createFx } from "./fx.js";
 import { createAudio } from "./audio.js";
 import { loadRx7Mesh } from "./rx7Mesh.js";
+import { loadAoyamaMesh } from "./aoyamaMesh.js";
 import { createLapEvent } from "./events.js";
+import { createNet, inviteUrl, normalizeRoomCode } from "./net.js";
+import { createRemoteFleet, spawnForSlot } from "./remotes.js";
 import "./style.css";
 
 const canvas = document.querySelector("#game");
@@ -27,6 +30,20 @@ const finishEl = document.querySelector("#finish");
 const carList = document.querySelector("#car-list");
 const mapList = document.querySelector("#map-list");
 const modeList = document.querySelector("#mode-list");
+const partyList = document.querySelector("#party-list");
+const partyPanel = document.querySelector("#party-panel");
+const partyStatusEl = document.querySelector("#party-status");
+const partyInviteEl = document.querySelector("#party-invite");
+const partyCodeEl = document.querySelector("#party-code");
+const partyRosterEl = document.querySelector("#party-roster");
+const partyHud = document.querySelector("#party-hud");
+const partyHudCode = document.querySelector("#party-hud-code");
+const partyHudRoster = document.querySelector("#party-hud-roster");
+const createRoomBtn = document.querySelector("#create-room-btn");
+const joinRoomBtn = document.querySelector("#join-room-btn");
+const leaveRoomBtn = document.querySelector("#leave-room-btn");
+const copyInviteBtn = document.querySelector("#copy-invite-btn");
+const roomCodeInput = document.querySelector("#room-code-input");
 const garageLead = document.querySelector("#garage-lead");
 const eventLabel = document.querySelector("#event-label");
 const eventLapEl = document.querySelector("#event-lap");
@@ -106,11 +123,16 @@ const MODES = [
 
 const fx = createFx(scene);
 const audio = createAudio();
+const remotes = createRemoteFleet(scene, buildMesh);
 
 let selectedMap = MAPS[0];
 let selectedMode = MODES[0];
+let partyMode = "solo";
 let world = selectedMap.create(scene);
 let lapEvent = createLapEvent(world, { infinite: selectedMode.infinite });
+let applyingSession = false;
+let lastScorePush = 0;
+let net;
 
 function rebuildLapEvent() {
   lapEvent = createLapEvent(world, { infinite: selectedMode.infinite });
@@ -127,7 +149,28 @@ let meshReady = false;
 
 async function buildMesh(car) {
   if (car.model === "rx7") return loadRx7Mesh();
+  if (car.model === "aoyama") return loadAoyamaMesh();
   return createVehicleMesh(car);
+}
+
+function orderedRoster() {
+  return [...(net?.roster?.() || [])].sort(
+    (a, b) => Number(b.host) - Number(a.host) || a.id.localeCompare(b.id),
+  );
+}
+
+function localSlot() {
+  const index = orderedRoster().findIndex((player) => player.self);
+  return index >= 0 ? index : 0;
+}
+
+function currentSpawn() {
+  if (!net?.active) return world.spawn;
+  return spawnForSlot(world.spawn, localSlot());
+}
+
+function guestLocked() {
+  return Boolean(net?.active && !net.host);
 }
 
 const keys = new Set();
@@ -145,10 +188,41 @@ let driftHold = 0;
 let linking = 0;
 let lastTime = performance.now();
 
+function renderParty() {
+  partyList.querySelectorAll("[data-party]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.party === partyMode);
+  });
+  partyPanel.classList.toggle("hidden", partyMode !== "friends");
+  const inRoom = Boolean(net?.active);
+  createRoomBtn.classList.toggle("hidden", inRoom);
+  joinRoomBtn.classList.toggle("hidden", inRoom);
+  roomCodeInput.classList.toggle("hidden", inRoom);
+  leaveRoomBtn.classList.toggle("hidden", !inRoom);
+  document.querySelector(".party-join")?.classList.toggle("hidden", inRoom);
+  partyInviteEl.classList.toggle("hidden", !inRoom);
+  partyCodeEl.textContent = inRoom ? net.code : "----";
+  if (!inRoom && partyMode === "friends" && !partyStatusEl.dataset.lock) {
+    partyStatusEl.textContent = "Создайте комнату или введите код друга.";
+  }
+  const roster = net?.roster?.() || [];
+  partyRosterEl.innerHTML = roster
+    .map((player) => {
+      const car = CARS.find((item) => item.id === player.car);
+      const role = player.host ? "хост" : "друг";
+      const you = player.self ? " · вы" : "";
+      return `<div>${player.name}${you} · ${role} · ${car?.name || player.car} · ${Math.floor(player.score || 0)}</div>`;
+    })
+    .join("");
+  partyHud.classList.toggle("hidden", !inRoom);
+  partyHudCode.textContent = inRoom ? net.code : "----";
+  partyHudRoster.textContent = roster.length > 1 ? `В комнате ${roster.length}` : "Ждём друга";
+}
+
 function renderGarage() {
+  renderParty();
   mapList.innerHTML = MAPS.map(
     (map) => `
-      <button class="map-option${map.id === selectedMap.id ? " active" : ""}" data-map="${map.id}" type="button">
+      <button class="map-option${map.id === selectedMap.id ? " active" : ""}" data-map="${map.id}" type="button"${guestLocked() ? " disabled" : ""}>
         <strong>${map.name}</strong>
         <span>${map.blurb}</span>
       </button>
@@ -156,7 +230,7 @@ function renderGarage() {
   ).join("");
   modeList.innerHTML = MODES.map(
     (mode) => `
-      <button class="map-option${mode.id === selectedMode.id ? " active" : ""}" data-mode="${mode.id}" type="button">
+      <button class="map-option${mode.id === selectedMode.id ? " active" : ""}" data-mode="${mode.id}" type="button"${guestLocked() ? " disabled" : ""}>
         <strong>${mode.name}</strong>
         <span>${mode.blurb}</span>
       </button>
@@ -165,7 +239,11 @@ function renderGarage() {
   garageLead.textContent = selectedMode.infinite
     ? `${selectedMap.lead} Режим без финиша: круги идут дальше.`
     : selectedMap.lead;
-  startBtn.textContent = selectedMode.infinite ? "Выехать без финиша" : selectedMap.start;
+  if (guestLocked() && net.session().phase === "drive") startBtn.textContent = "Вернуться в заезд";
+  else if (guestLocked()) startBtn.textContent = "Ждём старт хоста";
+  else if (net?.active) startBtn.textContent = selectedMode.infinite ? "Выехать вместе без финиша" : "Выехать вместе";
+  else startBtn.textContent = selectedMode.infinite ? "Выехать без финиша" : selectedMap.start;
+  startBtn.disabled = !meshIsReady() || (guestLocked() && net.session().phase !== "drive");
   eventLabel.textContent = selectedMode.infinite ? "Бесконечные круги" : selectedMap.event;
   carList.innerHTML = CARS.map(
     (car) => `
@@ -212,15 +290,17 @@ function clearWorldScene() {
 
 function setMap(map) {
   if (map.id === selectedMap.id) return;
+  if (guestLocked() && !applyingSession) return;
   selectedMap = map;
   clearWorldScene();
   world = selectedMap.create(scene);
   rebuildLapEvent();
-  resetVehicle(state, world.spawn);
+  resetVehicle(state, currentSpawn());
   syncVehicleMesh(mesh, state, 0);
   for (const child of scene.children) {
-    if (child.userData.keep && child !== mesh.group) child.visible = false;
+    if (child.userData.keep && child !== mesh.group && !child.userData.remote) child.visible = false;
   }
+  if (net?.host && !applyingSession) net.setSession({ map: map.id });
   renderGarage();
 }
 
@@ -240,7 +320,11 @@ async function setCar(car) {
   renderGarage();
   meshReady = false;
   startBtn.disabled = true;
-  setLoadStatus(car.model === "rx7" ? "Загрузка RX-7… На другом компьютере это может занять несколько секунд." : "Загрузка машины…");
+  setLoadStatus(
+    car.model === "rx7" || car.model === "aoyama"
+      ? `Загрузка ${car.name}… Это может занять несколько секунд.`
+      : "Загрузка машины…",
+  );
   try {
     const nextMesh = await buildMesh(selected);
     if (token !== meshToken) return;
@@ -248,16 +332,20 @@ async function setCar(car) {
     mesh = nextMesh;
     mesh.group.userData.keep = true;
     scene.add(mesh.group);
-    state = createVehicleState(selected, world.spawn);
+    state = createVehicleState(selected, currentSpawn());
     syncVehicleMesh(mesh, state, 0);
     meshReady = true;
     setLoadStatus("");
+    if (net?.active) net.setProfile({ car: selected.id, name: net.host ? "Хост" : "Друг" });
   } catch (error) {
     if (token !== meshToken) return;
     console.error(error);
-    setLoadStatus("RX-7 не загрузилась. Выберите другую машину или обновите страницу.");
+    setLoadStatus(`${selected.name} не загрузилась. Выберите другую машину или обновите страницу.`);
   } finally {
-    if (token === meshToken) startBtn.disabled = !meshIsReady();
+    if (token === meshToken) {
+      startBtn.disabled = !meshIsReady() || (guestLocked() && net.session().phase !== "drive");
+      if (meshIsReady() && net?.active && net.session().phase === "drive" && !playing) startDrive();
+    }
   }
 }
 
@@ -271,12 +359,15 @@ function showGarage() {
   cameraMode = 0;
   hideFinish();
   audio.stop();
-  resetVehicle(state, world.spawn);
+  resetVehicle(state, currentSpawn());
   syncVehicleMesh(mesh, state, 0);
   lapEvent.reset();
   garage.classList.remove("hidden");
   hud.classList.add("hidden");
   touchEl.classList.add("hidden");
+  if (net?.active) net.setProfile({ playing: false, score });
+  if (net?.host) net.setSession({ phase: "lobby" });
+  renderGarage();
 }
 
 function syncTouchPad() {
@@ -351,7 +442,7 @@ function snapCamera() {
 }
 
 function resetRun() {
-  resetVehicle(state, world.spawn);
+  resetVehicle(state, currentSpawn());
   score = 0;
   combo = 1;
   driftHold = 0;
@@ -365,6 +456,7 @@ function resetRun() {
 
 function startDrive() {
   if (!meshIsReady()) return;
+  if (guestLocked() && net.session().phase !== "drive") return;
   resetRun();
   playing = true;
   garage.classList.add("hidden");
@@ -372,6 +464,9 @@ function startDrive() {
   syncTouchPad();
   snapCamera();
   audio.start();
+  if (net?.active) net.setProfile({ playing: true, score: 0, car: selected.id });
+  if (net?.host) net.setSession({ phase: "drive", map: selectedMap.id, mode: selectedMode.id });
+  renderParty();
 }
 
 function showFinish(eventState) {
@@ -492,8 +587,25 @@ function tick(now) {
     if (eventState.finished && !finished) showFinish(eventState);
     fx.emit(state, drifting, dt);
     audio.update(state.speed, state.slip, input.throttle);
+    bumpRemotes();
     syncVehicleMesh(mesh, state, dt);
     updateCamera(dt);
+    if (net?.active) {
+      net.sendPose({
+        x: state.x,
+        y: state.y || 0,
+        z: state.z,
+        yaw: state.yaw,
+        speed: state.speed,
+        slip: state.slip,
+        steer: state.steerVisual,
+        score,
+      });
+      if (now - lastScorePush > 400) {
+        lastScorePush = now;
+        net.setProfile({ score, playing: true, car: selected.id });
+      }
+    }
   } else if (mesh?.group) {
     camera.position.set(
       world.spawn.x + 7.6,
@@ -502,6 +614,26 @@ function tick(now) {
     );
     camera.lookAt(world.spawn.x, (world.spawn.y || 0) + 0.85, world.spawn.z);
     mesh.group.rotation.y = state.yaw + Math.sin(now * 0.0004) * 0.12;
+    if (net?.active) {
+      net.sendPose({
+        x: state.x,
+        y: state.y || 0,
+        z: state.z,
+        yaw: state.yaw,
+        speed: 0,
+        slip: 0,
+        steer: 0,
+        score,
+      });
+    }
+  }
+
+  remotes.update(dt);
+  for (const remote of remotes.list()) {
+    const pose = remote.pose;
+    if (!pose.ready) continue;
+    const drifting = pose.speed > 8 && Math.abs(pose.slip) > 0.16 && Math.abs(pose.slip) < 1.15;
+    fx.emit(pose, drifting, dt);
   }
 
   fx.update(dt);
@@ -521,8 +653,10 @@ modeList.addEventListener("click", (event) => {
   if (!button) return;
   const mode = MODES.find((item) => item.id === button.dataset.mode);
   if (!mode || mode.id === selectedMode.id) return;
+  if (guestLocked()) return;
   selectedMode = mode;
   rebuildLapEvent();
+  if (net?.host) net.setSession({ mode: mode.id });
   renderGarage();
 });
 
@@ -536,6 +670,84 @@ carList.addEventListener("click", (event) => {
 startBtn.addEventListener("click", startDrive);
 againBtn.addEventListener("click", startDrive);
 garageBtn.addEventListener("click", showGarage);
+
+function setPartyStatus(text, lock = false) {
+  partyStatusEl.textContent = text;
+  if (lock) partyStatusEl.dataset.lock = "1";
+  else delete partyStatusEl.dataset.lock;
+}
+
+function applySession(session) {
+  if (!session || !net?.active) return;
+  applyingSession = true;
+  const map = MAPS.find((item) => item.id === session.map);
+  const mode = MODES.find((item) => item.id === session.mode);
+  if (map && map.id !== selectedMap.id) setMap(map);
+  if (mode && mode.id !== selectedMode.id) {
+    selectedMode = mode;
+    rebuildLapEvent();
+  }
+  if (session.phase === "drive" && !playing && meshIsReady()) startDrive();
+  if (session.phase === "lobby" && playing && !net.host) showGarage();
+  if (session.phase === "lobby" && !playing) {
+    resetVehicle(state, currentSpawn());
+    syncVehicleMesh(mesh, state, 0);
+  }
+  applyingSession = false;
+  renderGarage();
+}
+
+function syncRemoteRoster(roster) {
+  const mySlot = localSlot();
+  const me = roster.find((player) => player.self);
+  if (me && me.slot !== mySlot) net.setProfile({ slot: mySlot });
+  if (!playing) {
+    resetVehicle(state, currentSpawn());
+    syncVehicleMesh(mesh, state, 0);
+  }
+  const seen = new Set();
+  for (const player of roster) {
+    if (player.self) continue;
+    seen.add(player.id);
+    remotes.setProfile(player.id, player);
+  }
+  for (const remote of remotes.list()) {
+    if (!seen.has(remote.id)) remotes.remove(remote.id);
+  }
+  renderGarage();
+}
+
+net = createNet({
+  getMap: () => selectedMap.id,
+  getMode: () => selectedMode.id,
+  onStatus(status, detail) {
+    if (status === "idle") {
+      setPartyStatus("Создайте комнату или введите код друга.");
+      return;
+    }
+    setPartyStatus(detail || status, status === "error" || status === "connecting");
+  },
+  onRoster: syncRemoteRoster,
+  onSession: applySession,
+  onPose(id, pose) {
+    remotes.setPose(id, pose);
+  },
+  onLeave(id) {
+    remotes.remove(id);
+  },
+});
+
+partyList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-party]");
+  if (!button) return;
+  partyMode = button.dataset.party;
+  if (partyMode === "solo" && net.active) {
+    net.leave();
+    remotes.clear();
+    sessionStorage.removeItem("drift-king-room");
+  }
+  renderGarage();
+});
 
 function setTouch(name, pressed) {
   if (name in touch) touch[name] = pressed;
@@ -605,6 +817,23 @@ window.addEventListener("resize", () => {
   composer.setSize(window.innerWidth, window.innerHeight);
 });
 
+function bumpRemotes() {
+  for (const remote of remotes.list()) {
+    if (!remote.pose.ready) continue;
+    const dx = state.x - remote.pose.x;
+    const dz = state.z - remote.pose.z;
+    const dist = Math.hypot(dx, dz);
+    const min = 2.15;
+    if (dist > 0.05 && dist < min && Math.abs((state.y || 0) - (remote.pose.y || 0)) < 1.4) {
+      const push = (min - dist) * 0.55;
+      state.x += (dx / dist) * push;
+      state.z += (dz / dist) * push;
+      state.vx *= 0.92;
+      state.vz *= 0.92;
+    }
+  }
+}
+
 renderGarage();
 setCar(selected);
 window.__race = () => ({
@@ -625,5 +854,93 @@ window.__race = () => ({
   kind: world.kind,
   cameraMode,
   touch: touchEl?.className,
+  room: net?.code || "",
+  host: Boolean(net?.host),
+  peers: remotes.list().length,
+  remotes: remotes.list().map((remote) => ({
+    id: remote.id,
+    car: remote.carId,
+    x: remote.pose.x,
+    y: remote.pose.y,
+    z: remote.pose.z,
+    ready: Boolean(remote.pose.ready),
+    visible: remote.mesh.group.visible,
+  })),
+  roster: net?.roster?.() || [],
 });
 requestAnimationFrame(tick);
+
+const ROOM_KEY = "drift-king-room";
+
+function saveRoom() {
+  if (!net?.active) sessionStorage.removeItem(ROOM_KEY);
+  else sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, host: net.host }));
+}
+
+async function enterRoom(code, asHost) {
+  partyMode = "friends";
+  const ok = asHost ? await net.rejoinRoom(code, true) : await net.joinRoom(code);
+  if (ok) {
+    saveRoom();
+    net.setProfile({ car: selected.id, name: asHost ? "Хост" : "Друг" });
+    setPartyStatus(asHost ? "Отправьте другу код или ссылку." : "Вы в комнате. Хост выбирает карту и стартует.");
+  }
+  renderGarage();
+  return ok;
+}
+
+createRoomBtn.addEventListener("click", async () => {
+  partyMode = "friends";
+  setPartyStatus("Создаём комнату…", true);
+  const ok = await net.createRoom();
+  if (ok) {
+    saveRoom();
+    net.setProfile({ car: selected.id, name: "Хост" });
+    setPartyStatus("Отправьте другу код или ссылку.");
+  }
+  renderGarage();
+});
+
+joinRoomBtn.addEventListener("click", async () => {
+  const code = normalizeRoomCode(roomCodeInput.value);
+  if (code.length < 4) {
+    setPartyStatus("Введите код из четырёх символов.", true);
+    return;
+  }
+  setPartyStatus("Подключаемся к комнате…", true);
+  await enterRoom(code, false);
+});
+
+leaveRoomBtn.addEventListener("click", async () => {
+  await net.leave();
+  remotes.clear();
+  saveRoom();
+  partyMode = "friends";
+  setPartyStatus("Создайте комнату или введите код друга.");
+  renderGarage();
+});
+
+copyInviteBtn.addEventListener("click", async () => {
+  if (!net.active) return;
+  const link = inviteUrl(net.code);
+  try {
+    await navigator.clipboard.writeText(link);
+    setPartyStatus("Ссылка скопирована.");
+  } catch {
+    setPartyStatus(link, true);
+  }
+});
+
+const invitedRoom = normalizeRoomCode(new URLSearchParams(location.search).get("room"));
+if (invitedRoom.length >= 4) {
+  partyMode = "friends";
+  roomCodeInput.value = invitedRoom;
+  enterRoom(invitedRoom, false);
+} else {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(ROOM_KEY) || "null");
+    if (saved?.code) enterRoom(saved.code, Boolean(saved.host));
+  } catch {
+    sessionStorage.removeItem(ROOM_KEY);
+  }
+}

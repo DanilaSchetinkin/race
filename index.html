@@ -28,6 +28,11 @@
           <div id="event-lap" class="combo">Круг 1</div>
           <div id="event-clips" class="combo">Клипы 0</div>
         </div>
+        <div class="panel party-hud hidden" id="party-hud">
+          <div class="label">Комната</div>
+          <div id="party-hud-code" class="mono big">----</div>
+          <div id="party-hud-roster" class="combo">Друзья рядом</div>
+        </div>
         <div class="panel right">
           <div class="label">Скорость</div>
           <div class="speed-row">
@@ -73,6 +78,35 @@
         <h1>Drift King</h1>
         <p class="lead" id="garage-lead">Машина стоит в том же паркинге. Выберите купе и выезжайте на круг по трём этажам.</p>
 
+        <div id="party-list" class="map-list">
+          <button class="map-option active" data-party="solo" type="button">
+            <strong>Один</strong>
+            <span>Свободный заезд без комнаты.</span>
+          </button>
+          <button class="map-option" data-party="friends" type="button">
+            <strong>С друзьями</strong>
+            <span>Комната до четырёх машин.</span>
+          </button>
+        </div>
+        <div id="party-panel" class="party-panel hidden">
+          <div class="party-actions">
+            <button id="create-room-btn" class="ghost-btn" type="button">Создать комнату</button>
+            <button id="leave-room-btn" class="ghost-btn hidden" type="button">Выйти из комнаты</button>
+          </div>
+          <div class="party-join">
+            <input id="room-code-input" maxlength="8" placeholder="Код комнаты" autocomplete="off" />
+            <button id="join-room-btn" class="ghost-btn" type="button">Войти</button>
+          </div>
+          <p id="party-status" class="party-status">Создайте комнату или введите код друга.</p>
+          <div id="party-invite" class="party-invite hidden">
+            <div>
+              <div class="label">Код</div>
+              <div id="party-code" class="mono">----</div>
+            </div>
+            <button id="copy-invite-btn" class="ghost-btn" type="button">Скопировать ссылку</button>
+          </div>
+          <div id="party-roster" class="party-roster"></div>
+        </div>
         <div id="map-list" class="map-list"></div>
         <div id="mode-list" class="map-list"></div>
         <div id="car-list" class="car-list"></div>

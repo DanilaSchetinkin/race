@@ -220,6 +220,69 @@ body {
   margin-top: 16px;
 }
 
+.party-panel {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.party-actions,
+.party-join,
+.party-invite {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.party-join input {
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: "Geist Mono", monospace;
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.party-panel .ghost-btn {
+  margin-top: 0;
+}
+
+.party-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.party-invite {
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--panel-2);
+}
+
+.party-roster {
+  display: grid;
+  gap: 4px;
+}
+
+.party-roster div {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.party-hud .big {
+  font-size: 28px;
+  line-height: 32px;
+}
+
 .car-specs {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -526,6 +589,10 @@ h1 {
   .garage-overlay .controls-note,
   .garage-overlay .car-option span:not(.swatch),
   .garage-overlay .map-option span {
+    display: none;
+  }
+
+  .party-hud {
     display: none;
   }
 

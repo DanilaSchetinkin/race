@@ -1,0 +1,282 @@
+import { joinRoom } from "trystero";
+
+const APP_ID = "danilaschetinkin.github.io/race";
+const MAX_PLAYERS = 4;
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const POSE_INTERVAL_MS = 50;
+
+function randomCode() {
+  let code = "";
+  for (let i = 0; i < 4; i += 1) {
+    code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  }
+  return code;
+}
+
+export function normalizeRoomCode(value) {
+  return String(value || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 8);
+}
+
+export function inviteUrl(code) {
+  const url = new URL(location.href);
+  url.searchParams.set("room", code);
+  url.hash = "";
+  return url.href;
+}
+
+function emptySession() {
+  return { hostId: null, map: "parking", mode: "once", phase: "lobby" };
+}
+
+function validSession(next) {
+  return (
+    next &&
+    typeof next === "object" &&
+    (next.hostId === null || typeof next.hostId === "string") &&
+    (next.map === "parking" || next.map === "touge") &&
+    (next.mode === "once" || next.mode === "endless") &&
+    (next.phase === "lobby" || next.phase === "drive")
+  );
+}
+
+function validProfile(next) {
+  return (
+    next &&
+    typeof next === "object" &&
+    typeof next.car === "string" &&
+    typeof next.name === "string" &&
+    Number.isFinite(next.slot) &&
+    Number.isFinite(next.score)
+  );
+}
+
+function validPose(next) {
+  return (
+    next &&
+    typeof next === "object" &&
+    Number.isFinite(next.x) &&
+    Number.isFinite(next.y) &&
+    Number.isFinite(next.z) &&
+    Number.isFinite(next.yaw) &&
+    Number.isFinite(next.speed)
+  );
+}
+
+export function createNet(handlers = {}) {
+  let room = null;
+  let profileState = null;
+  let sessionState = null;
+  let poseAction = null;
+  let selfId = null;
+  let code = "";
+  let host = false;
+  let lastPoseAt = 0;
+  let status = "idle";
+
+  function emitStatus(next, detail = "") {
+    status = next;
+    handlers.onStatus?.(next, detail);
+  }
+
+  function roster() {
+    if (!profileState || !selfId) return [];
+    const all = profileState.getAll();
+    return Object.entries(all)
+      .map(([id, profile]) => ({
+        id,
+        self: id === selfId,
+        host: id === sessionState?.get()?.hostId,
+        ...profile,
+      }))
+      .sort((a, b) => a.slot - b.slot || a.id.localeCompare(b.id));
+  }
+
+  function nextSlot() {
+    const used = new Set(roster().map((player) => player.slot));
+    for (let slot = 0; slot < MAX_PLAYERS; slot += 1) {
+      if (!used.has(slot)) return slot;
+    }
+    return roster().length % MAX_PLAYERS;
+  }
+
+  function publishProfile( partial ) {
+    if (!profileState) return;
+    const current = profileState.get() || {};
+    profileState.set({
+      name: partial.name ?? current.name ?? "Игрок",
+      car: partial.car ?? current.car ?? "kaze",
+      slot: Number.isFinite(partial.slot) ? partial.slot : current.slot ?? 0,
+      score: Number.isFinite(partial.score) ? partial.score : current.score ?? 0,
+      playing: partial.playing ?? current.playing ?? false,
+    });
+    handlers.onRoster?.(roster());
+  }
+
+  async function connect(nextCode, asHost) {
+    await leave();
+    code = normalizeRoomCode(nextCode);
+    if (code.length < 4) {
+      emitStatus("error", "Код комнаты слишком короткий.");
+      return false;
+    }
+
+    host = asHost;
+    emitStatus("connecting", asHost ? "Создаём комнату…" : "Подключаемся к комнате…");
+
+    room = joinRoom(
+      {
+        appId: APP_ID,
+        identity: "none",
+        maxUsers: MAX_PLAYERS,
+      },
+      code,
+    );
+
+    profileState = room.makeUserState(
+      "player",
+      { name: "Игрок", car: "kaze", slot: 0, score: 0, playing: false },
+      { validate: validProfile, maxBytes: 1024 },
+    );
+    sessionState = room.makeState("session", emptySession(), { validate: validSession });
+    poseAction = room.makeAction("pose");
+
+    poseAction.onMessage((pose, { userId }) => {
+      if (!validPose(pose) || userId === selfId) return;
+      handlers.onPose?.(userId, pose);
+    });
+
+    profileState.onChange(() => handlers.onRoster?.(roster()), { replay: true });
+    sessionState.onChange((session) => handlers.onSession?.(session), { replay: true });
+
+    room.onUserJoin(() => handlers.onRoster?.(roster()));
+    room.onUserLeave(( { userId } ) => {
+      handlers.onLeave?.(userId);
+      handlers.onRoster?.(roster());
+      if (host && sessionState.get()?.hostId === selfId) {
+        sessionState.set((prev) => ({ ...prev }));
+      } else if (!host && sessionState.get()?.hostId === userId) {
+        emitStatus("error", "Хост вышел из комнаты.");
+      }
+    });
+
+    room.onError((err) => {
+      const alone = Object.keys(room.getPeers()).length === 0;
+      if (err.code === "room-full" && alone) {
+        emitStatus("error", "В комнате уже четыре игрока.");
+        return;
+      }
+      if (err.code === "peer-connect-failed") {
+        emitStatus("error", "Прямое соединение не установилось. Попробуйте другую сеть.");
+        return;
+      }
+      if (err.code === "relay-failed") {
+        emitStatus("error", "Не удалось найти комнату. Проверьте интернет.");
+      }
+    });
+
+    try {
+      const self = await room.getSelf();
+      selfId = self.userId;
+    } catch (error) {
+      console.error(error);
+      emitStatus("error", "Не удалось войти в комнату.");
+      await leave();
+      return false;
+    }
+
+    publishProfile({
+      name: asHost ? "Хост" : "Друг",
+      slot: asHost ? 0 : Math.max(1, nextSlot()),
+      score: 0,
+      playing: false,
+    });
+
+    if (asHost) {
+      await sessionState.set({
+        hostId: selfId,
+        map: handlers.getMap?.() || "parking",
+        mode: handlers.getMode?.() || "once",
+        phase: "lobby",
+      });
+    }
+
+    emitStatus("ready", asHost ? "Комната открыта." : "Вы в комнате.");
+    handlers.onRoster?.(roster());
+    handlers.onSession?.(sessionState.get());
+    return true;
+  }
+
+  async function leave() {
+    const current = room;
+    room = null;
+    profileState = null;
+    sessionState = null;
+    poseAction = null;
+    selfId = null;
+    host = false;
+    code = "";
+    lastPoseAt = 0;
+    if (current) {
+      try {
+        await current.leave();
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    emitStatus("idle");
+    handlers.onRoster?.([]);
+  }
+
+  return {
+    get active() {
+      return Boolean(room && selfId);
+    },
+    get host() {
+      return host;
+    },
+    get code() {
+      return code;
+    },
+    get selfId() {
+      return selfId;
+    },
+    get status() {
+      return status;
+    },
+    roster,
+    session() {
+      return sessionState?.get() || emptySession();
+    },
+    createRoom() {
+      return connect(randomCode(), true);
+    },
+    joinRoom(nextCode) {
+      return connect(nextCode, false);
+    },
+    rejoinRoom(nextCode, asHost) {
+      return connect(nextCode, Boolean(asHost));
+    },
+    leave,
+    setProfile: publishProfile,
+    async setSession( partial ) {
+      if (!host || !sessionState || !selfId) return;
+      const current = sessionState.get() || emptySession();
+      await sessionState.set({
+        hostId: selfId,
+        map: partial.map ?? current.map,
+        mode: partial.mode ?? current.mode,
+        phase: partial.phase ?? current.phase,
+      });
+    },
+    sendPose(pose) {
+      if (!poseAction || !room) return;
+      const now = performance.now();
+      if (now - lastPoseAt < POSE_INTERVAL_MS) return;
+      lastPoseAt = now;
+      poseAction.send(pose).catch(() => {});
+    },
+  };
+}

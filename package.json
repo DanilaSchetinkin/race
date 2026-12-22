@@ -12,6 +12,7 @@
     "vite": "^8.4.3"
   },
   "dependencies": {
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "trystero": "^0.27.0"
   }
 }
