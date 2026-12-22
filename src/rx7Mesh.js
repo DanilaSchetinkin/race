@@ -3,7 +3,7 @@ import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { createWheelRig } from "./wheelRig.js";
 
-const MODEL_PATH = "/models/rx7/";
+const MODEL_PATH = `${import.meta.env.BASE_URL}models/rx7/`;
 const WHEELBASE_UNITS = 305.3;
 const TARGET_WHEELBASE = 2.425;
 

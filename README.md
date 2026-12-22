@@ -1,4 +1,4 @@
-# Ночной Токио
+# Drift King
 
 Ночной дрифт в браузере: многоуровневый паркинг и короткая тогэ.
 
@@ -23,3 +23,8 @@ npm run dev
 - `Esc` гараж
 
 Контекст проекта: `PROJECT.md`. План полировки: `IMPROVEMENTS.md`.
+
+## GitHub Pages
+
+После публикации игра открывается по адресу:
+`https://danilaschetinkin.github.io/race/`
