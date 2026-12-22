@@ -5,6 +5,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { CARS } from "./cars.js";
 import { createWorld } from "./world.js";
+import { createTougeWorld } from "./touge.js";
 import { FLOOR_COUNT, FLOOR_H, GARAGE_D, GARAGE_W, floorHeightFromY } from "./driftZone.js";
 import {
   createVehicleMesh,
@@ -24,6 +25,9 @@ const garage = document.querySelector("#garage");
 const hud = document.querySelector("#hud");
 const finishEl = document.querySelector("#finish");
 const carList = document.querySelector("#car-list");
+const mapList = document.querySelector("#map-list");
+const garageLead = document.querySelector("#garage-lead");
+const eventLabel = document.querySelector("#event-label");
 const carSpecs = document.querySelector("#car-specs");
 const startBtn = document.querySelector("#start-btn");
 const againBtn = document.querySelector("#again-btn");
@@ -58,13 +62,39 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.in
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
-const world = createWorld(scene);
+const MAPS = [
+  {
+    id: "parking",
+    name: "Паркинг",
+    blurb: "Три этажа, пандусы и круг в заносе.",
+    lead: "Машина стоит в том же паркинге. Выберите купе и выезжайте на круг по трём этажам.",
+    start: "Выехать на круг",
+    event: "Круг в заносе",
+    finish: "круг по трём этажам закрыт.",
+    create: createWorld,
+  },
+  {
+    id: "touge",
+    name: "Тогэ",
+    blurb: "Ночной серпантин, восемь поворотов, набор высоты.",
+    lead: "Машина стоит на ночной горной дороге. Выберите купе и пройдите серпантин в заносе.",
+    start: "Выехать на тогэ",
+    event: "Тогэ в заносе",
+    finish: "серпантин закрыт.",
+    create: createTougeWorld,
+  },
+];
+
 const fx = createFx(scene);
 const audio = createAudio();
-const lapEvent = createLapEvent(world);
+
+let selectedMap = MAPS[0];
+let world = selectedMap.create(scene);
+let lapEvent = createLapEvent(world);
 
 let selected = CARS[0];
 let mesh = createVehicleMesh(selected);
+mesh.group.userData.keep = true;
 scene.add(mesh.group);
 let state = createVehicleState(selected, world.spawn);
 syncVehicleMesh(mesh, state, 0);
@@ -87,6 +117,17 @@ let linking = 0;
 let lastTime = performance.now();
 
 function renderGarage() {
+  mapList.innerHTML = MAPS.map(
+    (map) => `
+      <button class="map-option${map.id === selectedMap.id ? " active" : ""}" data-map="${map.id}" type="button">
+        <strong>${map.name}</strong>
+        <span>${map.blurb}</span>
+      </button>
+    `,
+  ).join("");
+  garageLead.textContent = selectedMap.lead;
+  startBtn.textContent = selectedMap.start;
+  eventLabel.textContent = selectedMap.event;
   carList.innerHTML = CARS.map(
     (car) => `
       <button class="car-option${car.id === selected.id ? " active" : ""}" data-id="${car.id}" type="button">
@@ -103,6 +144,47 @@ function renderGarage() {
   `;
 }
 
+function disposeObject(object) {
+  object.traverse((node) => {
+    if (node.geometry) node.geometry.dispose();
+    const materials = Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
+    for (const material of materials) {
+      for (const value of Object.values(material)) {
+        if (value?.isTexture) value.dispose();
+      }
+      material.dispose();
+    }
+  });
+}
+
+function clearWorldScene() {
+  const keep = scene.children.filter((child) => child.userData.keep);
+  for (const child of [...scene.children]) {
+    if (child.userData.keep) continue;
+    scene.remove(child);
+    disposeObject(child);
+  }
+  for (const child of keep) {
+    if (!scene.children.includes(child)) scene.add(child);
+  }
+  scene.fog = null;
+  scene.background = null;
+}
+
+function setMap(map) {
+  if (map.id === selectedMap.id) return;
+  selectedMap = map;
+  clearWorldScene();
+  world = selectedMap.create(scene);
+  lapEvent = createLapEvent(world);
+  resetVehicle(state, world.spawn);
+  syncVehicleMesh(mesh, state, 0);
+  for (const child of scene.children) {
+    if (child.userData.keep && child !== mesh.group) child.visible = false;
+  }
+  renderGarage();
+}
+
 async function setCar(car) {
   selected = car;
   const token = ++meshToken;
@@ -112,6 +194,7 @@ async function setCar(car) {
   if (token !== meshToken) return;
   scene.remove(mesh.group);
   mesh = nextMesh;
+  mesh.group.userData.keep = true;
   scene.add(mesh.group);
   state = createVehicleState(selected, world.spawn);
   syncVehicleMesh(mesh, state, 0);
@@ -135,6 +218,7 @@ function showGarage() {
 }
 
 function cameraCeiling(y) {
+  if (world.kind === "touge") return (y || 0) + 8;
   const floorY = floorHeightFromY(y);
   const onRamp = Math.abs((y || 0) - floorY) > 0.3;
   if (onRamp) return (y || 0) + 4.6;
@@ -153,6 +237,10 @@ function cameraHitsColumn(x, z) {
 }
 
 function clampCameraPoint(point) {
+  if (world.kind === "touge") {
+    point.y = Math.min(point.y, cameraCeiling(state.y || 0));
+    return point;
+  }
   const halfW = GARAGE_W * 0.5 - 0.7;
   const halfD = GARAGE_D * 0.5 - 0.7;
   point.x = Math.max(-halfW, Math.min(halfW, point.x));
@@ -178,18 +266,19 @@ function cameraRig() {
 
 function snapCamera() {
   const rig = cameraRig();
+  const followYaw = cameraFollowYaw();
   const target = clampCameraPoint(
     new THREE.Vector3(
-      state.x - Math.sin(state.yaw) * rig.back,
+      state.x - Math.sin(followYaw) * rig.back,
       (state.y || 0) + rig.height,
-      state.z - Math.cos(state.yaw) * rig.back,
+      state.z - Math.cos(followYaw) * rig.back,
     ),
   );
   camera.position.copy(target);
   camera.lookAt(
-    state.x + Math.sin(state.yaw) * rig.lookAhead,
+    state.x + Math.sin(followYaw) * rig.lookAhead,
     (state.y || 0) + 1.1,
-    state.z + Math.cos(state.yaw) * rig.lookAhead,
+    state.z + Math.cos(followYaw) * rig.lookAhead,
   );
 }
 
@@ -218,7 +307,7 @@ function showFinish(eventState) {
   finished = true;
   finishScoreEl.textContent = Math.floor(score).toLocaleString("ru-RU");
   finishClipsEl.textContent = String(eventState.clips);
-  finishLeadEl.textContent = `${selected.name}: круг по трём этажам закрыт.`;
+  finishLeadEl.textContent = `${selected.name}: ${selectedMap.finish}`;
   finishEl.classList.remove("hidden");
 }
 
@@ -244,13 +333,22 @@ function wrapAngle(a) {
   return a;
 }
 
+function cameraFollowYaw() {
+  const velYaw = state.speed > 2 ? Math.atan2(state.vx, state.vz) : state.yaw;
+  const slip = Math.abs(state.slip);
+  const driftBlend = playing ? Math.max(0, Math.min(1, slip / 0.5)) : 0;
+  const blend = 0.22 + driftBlend * 0.52;
+  return state.yaw + wrapAngle(velYaw - state.yaw) * blend;
+}
+
 function updateCamera(dt) {
   const rig = cameraRig();
+  const followYaw = cameraFollowYaw();
   const target = clampCameraPoint(
     new THREE.Vector3(
-      state.x - Math.sin(state.yaw) * rig.back,
+      state.x - Math.sin(followYaw) * rig.back,
       (state.y || 0) + rig.height,
-      state.z - Math.cos(state.yaw) * rig.back,
+      state.z - Math.cos(followYaw) * rig.back,
     ),
   );
   const follow = cameraMode === 2 ? 1 : 1 - Math.exp(-4.2 * dt);
@@ -259,12 +357,10 @@ function updateCamera(dt) {
   camera.position.y += (target.y - camera.position.y) * (cameraMode === 2 ? 1 : 1 - Math.exp(-10 * dt));
   camera.position.y = Math.min(camera.position.y, cameraCeiling(state.y || 0));
   clampCameraPoint(camera.position);
-  const velYaw = state.speed > 2 ? Math.atan2(state.vx, state.vz) : state.yaw;
-  const camYaw = state.yaw + wrapAngle(velYaw - state.yaw) * 0.28;
   const look = new THREE.Vector3(
-    state.x + Math.sin(camYaw) * rig.lookAhead,
+    state.x + Math.sin(followYaw) * rig.lookAhead,
     (state.y || 0) + 1.1,
-    state.z + Math.cos(camYaw) * rig.lookAhead,
+    state.z + Math.cos(followYaw) * rig.lookAhead,
   );
   camera.lookAt(look);
   const targetFov = 62 + Math.min(state.speed, 50) * 0.18;
@@ -328,10 +424,10 @@ function tick(now) {
   } else if (mesh?.group) {
     camera.position.set(
       world.spawn.x + 7.6,
-      Math.min(3.05, cameraCeiling(world.spawn.y || 0)),
+      Math.min((world.spawn.y || 0) + 3.05, cameraCeiling(world.spawn.y || 0)),
       world.spawn.z - 8.2,
     );
-    camera.lookAt(world.spawn.x, 0.85, world.spawn.z);
+    camera.lookAt(world.spawn.x, (world.spawn.y || 0) + 0.85, world.spawn.z);
     mesh.group.rotation.y = state.yaw + Math.sin(now * 0.0004) * 0.12;
   }
 
@@ -339,6 +435,13 @@ function tick(now) {
   composer.render();
   requestAnimationFrame(tick);
 }
+
+mapList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-map]");
+  if (!button) return;
+  const map = MAPS.find((item) => item.id === button.dataset.map);
+  if (map) setMap(map);
+});
 
 carList.addEventListener("click", (event) => {
   const button = event.target.closest("[data-id]");
@@ -393,6 +496,8 @@ window.__race = () => ({
   score,
   event: lapEvent.snapshot(),
   car: selected.id,
+  map: selectedMap.id,
+  kind: world.kind,
   cameraMode,
 });
 requestAnimationFrame(tick);

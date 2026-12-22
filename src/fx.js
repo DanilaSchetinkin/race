@@ -33,6 +33,7 @@ export function createFx(scene) {
     });
     const puff = new THREE.Sprite(mat);
     puff.visible = false;
+    puff.userData.keep = true;
     scene.add(puff);
     smoke.push({ mesh: puff, life: 0 });
   }
@@ -49,6 +50,7 @@ export function createFx(scene) {
     });
     const mark = new THREE.Mesh(skidGeo, mat);
     mark.visible = false;
+    mark.userData.keep = true;
     scene.add(mark);
     skids.push({ mesh: mark, life: 0, maxLife: SKID_LIFE });
   }
@@ -68,11 +70,11 @@ export function createFx(scene) {
         const wz = state.z - Math.sin(state.yaw) * ox + Math.cos(state.yaw) * rearZ;
         const puff = smoke[smokeIndex];
         smokeIndex = (smokeIndex + 1) % smoke.length;
-        puff.life = 0.36;
+        puff.life = 0.52;
         puff.mesh.visible = true;
         puff.mesh.position.set(wx, (state.y || 0) + 0.18, wz);
-        puff.mesh.scale.setScalar(0.2);
-        puff.mesh.material.opacity = 0.11;
+        puff.mesh.scale.setScalar(0.28);
+        puff.mesh.material.opacity = 0.2;
 
         if (skidTimer > 0.03) {
           const mark = skids[skidIndex];
@@ -93,7 +95,7 @@ export function createFx(scene) {
         puff.life -= dt;
         puff.mesh.position.y += dt * 0.42;
         puff.mesh.scale.addScalar(dt * 0.32);
-        puff.mesh.material.opacity = Math.max(0, puff.life * 0.28);
+        puff.mesh.material.opacity = Math.max(0, puff.life * 0.38);
         if (puff.life <= 0) puff.mesh.visible = false;
       }
       for (const mark of skids) {

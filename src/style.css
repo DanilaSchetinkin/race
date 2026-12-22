@@ -83,6 +83,41 @@ body {
   line-height: 20px;
 }
 
+.map-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.map-option {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-inner);
+  background: var(--panel-2);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-option.active {
+  border-color: var(--accent);
+}
+
+.map-option strong {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+}
+
+.map-option span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
 .garage-overlay .car-list {
   flex: 1;
   min-height: 0;
@@ -401,7 +436,8 @@ h1 {
 
   .garage-overlay .lead,
   .garage-overlay .controls-note,
-  .garage-overlay .car-option span:not(.swatch) {
+  .garage-overlay .car-option span:not(.swatch),
+  .garage-overlay .map-option span {
     display: none;
   }
 

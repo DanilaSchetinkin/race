@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+import { createWheelRig } from "./wheelRig.js";
 
 const MODEL_PATH = "/models/rx7/";
 const WHEELBASE_UNITS = 305.3;
@@ -243,6 +244,23 @@ function addRx7Lights(group) {
   group.add(headlight.target);
 }
 
+function mountRx7WheelRig(group, visual, name, steer) {
+  const pivot = visual.getObjectByName(name);
+  if (!pivot) return null;
+
+  group.updateMatrixWorld(true);
+  const rig = createWheelRig(steer);
+  rig.position.copy(group.worldToLocal(pivot.getWorldPosition(new THREE.Vector3())));
+  group.add(rig);
+  rig.updateMatrixWorld(true);
+
+  for (const part of [...pivot.children]) {
+    rig.userData.spin.attach(part);
+  }
+  pivot.parent.remove(pivot);
+  return rig;
+}
+
 export async function loadRx7Mesh() {
   if (!templatePromise) templatePromise = buildTemplate();
   const template = await templatePromise;
@@ -250,8 +268,10 @@ export async function loadRx7Mesh() {
   const group = new THREE.Group();
   group.add(visual);
   addRx7Lights(group);
-  const wheels = (template.userData.wheelNames || [])
-    .map((name) => visual.getObjectByName(name))
+  group.updateMatrixWorld(true);
+
+  const wheels = WHEEL_SETS
+    .map((set) => mountRx7WheelRig(group, visual, set.pivot, set.steer))
     .filter(Boolean);
   return { group, wheels };
 }

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createWheelRig } from "./wheelRig.js";
 
 function orientExtrusion(geometry, depth) {
   geometry.translate(0, 0, -depth / 2);
@@ -177,11 +178,12 @@ export function createCarMesh(spec) {
     [-track, 0.32, -spec.length * 0.32],
     [track, 0.32, -spec.length * 0.32],
   ];
-  for (const [x, y, z] of wheelOffsets) {
-    const wheel = makeWheel(darkMat, rimMat);
-    wheel.position.set(x, y, z);
-    group.add(wheel);
-    wheels.push(wheel);
+  for (const [index, [x, y, z]] of wheelOffsets.entries()) {
+    const rig = createWheelRig(index < 2);
+    rig.position.set(x, y, z);
+    rig.userData.spin.add(makeWheel(darkMat, rimMat));
+    group.add(rig);
+    wheels.push(rig);
   }
 
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfff4d2 });

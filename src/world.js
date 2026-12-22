@@ -23,11 +23,11 @@ import {
   sampleIsRamp,
 } from "./driftZone.js";
 
-function configureCanvasTexture(texture, repeatX, repeatY) {
+function configureCanvasTexture(texture, repeatX, repeatY, color = true) {
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeatX, repeatY);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
@@ -40,71 +40,173 @@ function makeCanvas(size = 256) {
   return canvas;
 }
 
-function makeAsphaltTexture() {
-  const canvas = makeCanvas(256);
+function makeAsphaltMaps() {
+  const canvas = makeCanvas(512);
+  const rough = makeCanvas(512);
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#2a2d33";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1800; i += 1) {
-    const shade = 34 + Math.floor(Math.random() * 22);
+  const rctx = rough.getContext("2d");
+  ctx.fillStyle = "#1b1e23";
+  ctx.fillRect(0, 0, 512, 512);
+  rctx.fillStyle = "#5c5c5c";
+  rctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 9000; i += 1) {
+    const shade = 28 + Math.floor(Math.random() * 64);
     ctx.fillStyle = `rgb(${shade},${shade + 1},${shade + 3})`;
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2.4, 1 + Math.random() * 2.4);
+    const grit = 70 + Math.floor(Math.random() * 90);
+    rctx.fillStyle = `rgb(${grit},${grit},${grit})`;
+    rctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
   }
-  ctx.strokeStyle = "rgba(214, 210, 196, 0.18)";
-  ctx.lineWidth = 3;
-  ctx.setLineDash([18, 26]);
+
+  ctx.fillStyle = "rgba(12, 13, 16, 0.28)";
+  ctx.fillRect(70, 0, 54, 512);
+  ctx.fillRect(388, 0, 54, 512);
+  rctx.fillStyle = "#3f3f3f";
+  rctx.fillRect(70, 0, 54, 512);
+  rctx.fillRect(388, 0, 54, 512);
+
+  ctx.strokeStyle = "rgba(214, 196, 132, 0.42)";
+  ctx.lineWidth = 8;
+  ctx.setLineDash([36, 26]);
   ctx.beginPath();
-  ctx.moveTo(128, 0);
-  ctx.lineTo(128, 256);
+  ctx.moveTo(256, 0);
+  ctx.lineTo(256, 512);
   ctx.stroke();
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 18);
+
+  return {
+    map: configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1),
+    roughnessMap: configureCanvasTexture(new THREE.CanvasTexture(rough), 1, 1, false),
+  };
 }
 
-function makeConcreteTexture(base = "#8d9198", joint = "#6d727a") {
-  const canvas = makeCanvas(256);
+function makeConcreteMaps(base = "#7d848c", joint = "#3f454d") {
+  const canvas = makeCanvas(512);
+  const rough = makeCanvas(512);
   const ctx = canvas.getContext("2d");
+  const rctx = rough.getContext("2d");
   ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 2200; i += 1) {
-    const shade = 118 + Math.floor(Math.random() * 36);
-    ctx.fillStyle = `rgba(${shade},${shade + 1},${shade + 3},0.28)`;
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 3, 2);
+  ctx.fillRect(0, 0, 512, 512);
+  rctx.fillStyle = "#9a9a9a";
+  rctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 7800; i += 1) {
+    const shade = 96 + Math.floor(Math.random() * 58);
+    ctx.fillStyle = `rgba(${shade},${shade + 1},${shade + 3},0.38)`;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 3, 1 + Math.random() * 3);
   }
+
   ctx.strokeStyle = joint;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(1.5, 1.5, 253, 253);
+  ctx.lineWidth = 8;
+  ctx.strokeRect(5, 5, 502, 502);
   ctx.beginPath();
-  ctx.moveTo(128, 0);
-  ctx.lineTo(128, 256);
-  ctx.moveTo(0, 128);
-  ctx.lineTo(256, 128);
+  ctx.moveTo(256, 0);
+  ctx.lineTo(256, 512);
+  ctx.moveTo(0, 256);
+  ctx.lineTo(512, 256);
   ctx.stroke();
-  ctx.fillStyle = "rgba(40,42,48,0.12)";
-  for (let i = 0; i < 18; i += 1) {
+  rctx.strokeStyle = "#5a5a5a";
+  rctx.lineWidth = 8;
+  rctx.strokeRect(5, 5, 502, 502);
+
+  ctx.fillStyle = "rgba(28, 30, 34, 0.14)";
+  for (let i = 0; i < 14; i += 1) {
     ctx.beginPath();
-    ctx.ellipse(Math.random() * 256, Math.random() * 256, 10 + Math.random() * 18, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(40 + Math.random() * 432, 40 + Math.random() * 432, 10 + Math.random() * 22, 6 + Math.random() * 10, Math.random(), 0, Math.PI * 2);
     ctx.fill();
   }
+
+  return {
+    map: configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1),
+    roughnessMap: configureCanvasTexture(new THREE.CanvasTexture(rough), 1, 1, false),
+  };
+}
+
+function makeWallMaps() {
+  const canvas = makeCanvas(512);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#6f767f";
+  ctx.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 64) {
+    ctx.fillStyle = y % 128 === 0 ? "#787f88" : "#686f78";
+    ctx.fillRect(0, y, 512, 58);
+    ctx.fillStyle = "#3f464e";
+    ctx.fillRect(0, y + 58, 512, 6);
+  }
+  ctx.fillStyle = "#4d5560";
+  ctx.fillRect(0, 0, 512, 36);
+  ctx.fillStyle = "rgba(24, 26, 30, 0.22)";
+  ctx.fillRect(0, 430, 512, 82);
+  for (let i = 0; i < 1800; i += 1) {
+    const shade = 90 + Math.floor(Math.random() * 40);
+    ctx.fillStyle = `rgba(${shade},${shade},${shade + 4},0.22)`;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+  }
   return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1);
 }
 
-function makeWallTexture() {
+function makeColumnMaps() {
+  const canvas = makeCanvas(512);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#6a717a";
+  ctx.fillRect(0, 0, 512, 512);
+  for (let x = 0; x < 512; x += 64) {
+    ctx.fillStyle = x % 128 === 0 ? "#737a84" : "#626972";
+    ctx.fillRect(x, 0, 60, 512);
+    ctx.fillStyle = "#3c434c";
+    ctx.fillRect(x + 60, 0, 4, 512);
+  }
+  ctx.fillStyle = "#c4a24a";
+  ctx.fillRect(0, 430, 512, 28);
+  ctx.fillStyle = "#2a2e34";
+  ctx.fillRect(0, 458, 512, 54);
+  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1);
+}
+
+function makeCurbMaps() {
   const canvas = makeCanvas(256);
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#7d838c";
+  ctx.fillStyle = "#8a8176";
   ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 32) {
-    ctx.fillStyle = y % 64 === 0 ? "#868c95" : "#767c85";
-    ctx.fillRect(0, y, 256, 30);
-    ctx.fillStyle = "#5f656e";
-    ctx.fillRect(0, y + 30, 256, 2);
-  }
-  for (let i = 0; i < 900; i += 1) {
-    const shade = 110 + Math.floor(Math.random() * 30);
-    ctx.fillStyle = `rgba(${shade},${shade},${shade + 4},0.22)`;
+  for (let i = 0; i < 1200; i += 1) {
+    const shade = 110 + Math.floor(Math.random() * 40);
+    ctx.fillStyle = `rgba(${shade},${shade - 4},${shade - 10},0.35)`;
     ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
   }
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1);
+  ctx.fillStyle = "rgba(40, 36, 32, 0.2)";
+  ctx.fillRect(0, 0, 256, 18);
+  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 2, 1);
+}
+
+function makeRailMaps() {
+  const canvas = makeCanvas(256);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#8d97a6";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 3) {
+    ctx.fillStyle = y % 6 === 0 ? "rgba(255,255,255,0.08)" : "rgba(20,24,30,0.08)";
+    ctx.fillRect(0, y, 256, 1);
+  }
+  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 4);
+}
+
+function applyWorldUVs(geometry, metersPerTile = 6) {
+  geometry.computeVertexNormals();
+  const pos = geometry.attributes.position;
+  const normal = geometry.attributes.normal;
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = Math.abs(normal.getX(i));
+    const ny = Math.abs(normal.getY(i));
+    const nz = Math.abs(normal.getZ(i));
+    if (ny >= nx && ny >= nz) uv.setXY(i, x / metersPerTile, z / metersPerTile);
+    else if (nx >= nz) uv.setXY(i, z / metersPerTile, y / metersPerTile);
+    else uv.setXY(i, x / metersPerTile, y / metersPerTile);
+  }
+  uv.needsUpdate = true;
 }
 
 function makeSignTexture(label, sub = "") {
@@ -144,7 +246,7 @@ function nearRoad(x, z, samples, clearance) {
   return false;
 }
 
-function addRoadMesh(scene, samples, asphalt) {
+function addRoadMesh(scene, samples, asphaltMaps) {
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -156,7 +258,7 @@ function addRoadMesh(scene, samples, asphalt) {
     const left = s.point.clone().addScaledVector(s.normal, ROAD_HALF);
     const right = s.point.clone().addScaledVector(s.normal, -ROAD_HALF);
     positions.push(left.x, s.point.y + 0.04, left.z, right.x, s.point.y + 0.04, right.z);
-    uvs.push(0, distance * 0.08, 1, distance * 0.08);
+    uvs.push(0, distance / 3.2, (ROAD_HALF * 2) / 3.2, distance / 3.2);
     const next = (i + 1) % samples.length;
     const a = i * 2;
     const b = next * 2;
@@ -172,10 +274,11 @@ function addRoadMesh(scene, samples, asphalt) {
   const road = new THREE.Mesh(
     roadGeo,
     new THREE.MeshStandardMaterial({
-      map: asphalt,
-      color: 0xb7becb,
-      roughness: 0.42,
-      metalness: 0.18,
+      map: asphaltMaps.map,
+      roughnessMap: asphaltMaps.roughnessMap,
+      color: 0xd0d5dc,
+      roughness: 0.52,
+      metalness: 0.08,
     }),
   );
   road.receiveShadow = true;
@@ -191,11 +294,16 @@ function segmentOnRamp(sample, next) {
 }
 
 function addCurbsAndBarriers(scene, samples) {
-  const curbMat = new THREE.MeshStandardMaterial({ color: 0x8d8680, roughness: 0.78 });
+  const curbMat = new THREE.MeshStandardMaterial({
+    map: makeCurbMaps(),
+    color: 0xd8d0c6,
+    roughness: 0.82,
+  });
   const railMat = new THREE.MeshStandardMaterial({
-    color: 0x9aa3b5,
-    metalness: 0.55,
-    roughness: 0.38,
+    map: makeRailMaps(),
+    color: 0xd5dde8,
+    metalness: 0.62,
+    roughness: 0.34,
   });
   const curbGeo = new THREE.BoxGeometry(0.38, 0.2, 1);
   const railGeo = new THREE.BoxGeometry(0.1, 0.72, 1);
@@ -232,6 +340,43 @@ function addCurbsAndBarriers(scene, samples) {
       rail.scale.z = len;
       scene.add(rail);
     }
+  }
+}
+
+function addRampBodies(scene, samples) {
+  const maps = makeConcreteMaps("#6d737b", "#343a42");
+  maps.map.repeat.set(3, 4);
+  maps.roughnessMap.repeat.set(3, 4);
+  const concrete = new THREE.MeshStandardMaterial({
+    map: maps.map,
+    roughnessMap: maps.roughnessMap,
+    color: 0xb7bcc4,
+    roughness: 0.86,
+    metalness: 0.04,
+  });
+  const bodyGeo = new THREE.BoxGeometry(ROAD_HALF * 2, 0.28, 1);
+  for (let i = 0; i < samples.length; i += 2) {
+    const s = samples[i];
+    const next = samples[(i + 2) % samples.length];
+    if (!segmentOnRamp(s, next)) continue;
+    const dx = next.point.x - s.point.x;
+    const dz = next.point.z - s.point.z;
+    const dy = next.point.y - s.point.y;
+    const horiz = Math.hypot(dx, dz) || 1;
+    const len = Math.max(1.2, Math.hypot(horiz, dy) + 0.08);
+    const body = new THREE.Mesh(bodyGeo, concrete);
+    body.position.set(
+      (s.point.x + next.point.x) * 0.5,
+      (s.point.y + next.point.y) * 0.5 - 0.2,
+      (s.point.z + next.point.z) * 0.5,
+    );
+    body.rotation.order = "YXZ";
+    body.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+    body.rotation.x = -Math.atan2(dy, horiz);
+    body.scale.z = len;
+    body.receiveShadow = true;
+    body.castShadow = true;
+    scene.add(body);
   }
 }
 
@@ -308,36 +453,40 @@ function addSign(scene, texture, x, y, z, yaw) {
 
 function addGarageShell(scene, samples) {
   const columns = [];
-  const slabTex = makeConcreteTexture("#8f949c", "#6a7078");
-  const wallTex = makeWallTexture();
-  const beamTex = makeConcreteTexture("#6f757e", "#555b64");
-  slabTex.repeat.set(GARAGE_W / 8, GARAGE_D / 8);
-  wallTex.repeat.set(8, 3);
-  beamTex.repeat.set(4, 1);
+  const slabMaps = makeConcreteMaps("#7a8189", "#3d434b");
+  const wallTex = makeWallMaps();
+  const columnTex = makeColumnMaps();
+  const beamMaps = makeConcreteMaps("#5f666e", "#343a42");
+  wallTex.repeat.set(6, 2.4);
+  columnTex.repeat.set(1, 3);
+  beamMaps.map.repeat.set(2, 1);
+  beamMaps.roughnessMap.repeat.set(2, 1);
 
   const concrete = new THREE.MeshStandardMaterial({
-    map: slabTex,
-    color: 0xd5d8de,
-    roughness: 0.86,
-    metalness: 0.08,
+    map: slabMaps.map,
+    roughnessMap: slabMaps.roughnessMap,
+    color: 0xc5c9d0,
+    roughness: 0.88,
+    metalness: 0.04,
   });
   const wallMat = new THREE.MeshStandardMaterial({
     map: wallTex,
-    color: 0xcfd3da,
+    color: 0xc8ced6,
     roughness: 0.9,
-    metalness: 0.06,
+    metalness: 0.04,
   });
   const beamMat = new THREE.MeshStandardMaterial({
-    map: beamTex,
-    color: 0xb7bcc4,
-    roughness: 0.82,
-    metalness: 0.1,
+    map: beamMaps.map,
+    roughnessMap: beamMaps.roughnessMap,
+    color: 0xb4bac2,
+    roughness: 0.84,
+    metalness: 0.06,
   });
   const columnMat = new THREE.MeshStandardMaterial({
-    map: wallTex,
-    color: 0x9aa1ab,
-    roughness: 0.88,
-    metalness: 0.07,
+    map: columnTex,
+    color: 0xd0d5dc,
+    roughness: 0.86,
+    metalness: 0.05,
   });
   const lampMat = new THREE.MeshStandardMaterial({
     color: 0xe8f3ff,
@@ -371,6 +520,7 @@ function addGarageShell(scene, samples) {
     }
     const geometry = new THREE.ExtrudeGeometry(shape, { depth: slabH, bevelEnabled: false });
     geometry.rotateX(Math.PI / 2);
+    applyWorldUVs(geometry, 6);
     return geometry;
   }
   const columnGeo = new THREE.BoxGeometry(COLUMN_SIZE, wallH - 0.4, COLUMN_SIZE);
@@ -685,7 +835,7 @@ export function createWorld(scene) {
   const curve = createDriftCurve();
   const samples = sampleDriftCurve(curve, 520);
   const driftZone = createDriftZone(samples, ROAD_HALF);
-  const asphalt = makeAsphaltTexture();
+  const asphalt = makeAsphaltMaps();
 
   scene.background = new THREE.Color(0x07090f);
   scene.fog = new THREE.Fog(0x0a0d14, 62, 250);
@@ -714,6 +864,7 @@ export function createWorld(scene) {
 
   const columns = addGarageShell(scene, samples);
   addRoadMesh(scene, samples, asphalt);
+  addRampBodies(scene, samples);
   addCurbsAndBarriers(scene, samples);
   addRampMarkings(scene, samples);
   addCones(scene, driftZone.clipMarkers);
@@ -743,5 +894,6 @@ export function createWorld(scene) {
     recover: drive.recover,
     columns,
     driftZone,
+    kind: "parking",
   };
 }

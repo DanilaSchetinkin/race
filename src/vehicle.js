@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createCarMesh } from "./carMesh.js";
+import { createWheelRig } from "./wheelRig.js";
 
 function wrapAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -66,12 +67,14 @@ export function createVehicleMesh(spec) {
     [-spec.width * 0.48, 0.32, -spec.length * 0.32],
     [spec.width * 0.48, 0.32, -spec.length * 0.32],
   ];
-  for (const [x, y, z] of wheelOffsets) {
+  for (const [index, [x, y, z]] of wheelOffsets.entries()) {
+    const rig = createWheelRig(index < 2);
+    rig.position.set(x, y, z);
     const wheel = new THREE.Mesh(wheelGeo, darkMat);
-    wheel.position.set(x, y, z);
     wheel.castShadow = true;
-    group.add(wheel);
-    wheels.push(wheel);
+    rig.userData.spin.add(wheel);
+    group.add(rig);
+    wheels.push(rig);
   }
 
   const headMat = new THREE.MeshBasicMaterial({ color: 0xfff1c9 });
@@ -156,22 +159,46 @@ export function stepVehicle(state, input, dt, world) {
   const speed = Math.hypot(state.vx, state.vz);
   const speedFactor = clamp(speed / 9, 0, 1.2);
   const slipNow = speed > 1.4 ? wrapAngle(state.yaw - Math.atan2(state.vx, state.vz)) : 0;
-  const sliding = input.handbrake || Math.abs(slipNow) > 0.2;
+  const absSlip = Math.abs(slipNow);
+  const sliding = input.handbrake || absSlip > 0.16;
+  const inDriftWindow = absSlip >= 0.28 && absSlip <= 0.82;
+  const initiatingHb = Boolean(input.handbrake) && absSlip < 0.52 && speed > 6;
+  const frontGrip = spec.frontGrip ?? spec.grip * 1.08;
+  const rearGrip = spec.rearGrip ?? spec.grip * 0.78;
+  const throttleYaw = spec.throttleYaw ?? 0.5;
+  const holdAlign = spec.holdAlign ?? 0.45;
+  const catchAlign = spec.catchAlign ?? 2.6;
+  const noseHold = clamp(frontGrip / Math.max(spec.grip, 0.1), 0.9, 1.22);
 
-  let yawRate = input.steer * spec.steer * speedFactor;
-  if (sliding) yawRate *= 1.18;
-  if (input.handbrake && speed > 8) yawRate += input.steer * 0.32;
-
-  const counterSteer = input.steer !== 0 && Math.sign(input.steer) !== Math.sign(slipNow) && Math.abs(slipNow) > 0.12;
-  if (!input.handbrake) {
-    const align = counterSteer ? 2.6 : sliding ? 1.05 : 1.7;
-    yawRate += -Math.sin(slipNow) * spec.yawFromSlip * align;
-  } else {
-    const overAngle = Math.max(0, Math.abs(slipNow) - 0.7);
-    yawRate += -Math.sin(slipNow) * (0.55 + overAngle * 2.2);
+  let yawRate = input.steer * spec.steer * speedFactor * noseHold;
+  if (sliding) yawRate *= 1.32;
+  if (input.handbrake && speed > 7 && absSlip < 0.78) yawRate += input.steer * 0.72;
+  if (sliding && input.steer !== 0 && speed > 7) {
+    const rearLoose = clamp((frontGrip - rearGrip) / Math.max(frontGrip, 0.1), 0, 0.55);
+    yawRate += input.steer * rearLoose * 0.85 * speedFactor;
   }
 
-  yawRate = clamp(yawRate, -2.4, 2.4);
+  const counterSteer = input.steer !== 0 && Math.sign(input.steer) !== Math.sign(slipNow) && absSlip > 0.12;
+  if (initiatingHb) {
+    const overAngle = Math.max(0, absSlip - 0.86);
+    yawRate += -Math.sin(slipNow) * (0.28 + overAngle * 2.4);
+  } else {
+    let align = counterSteer ? catchAlign : sliding ? 0.82 : 1.7;
+    if (!counterSteer && inDriftWindow) align *= holdAlign;
+    else if (!counterSteer && absSlip > 0.82) align *= 1.45 + (absSlip - 0.82) * 1.8;
+    yawRate += -Math.sin(slipNow) * spec.yawFromSlip * align;
+  }
+
+  if (sliding && input.throttle && speed > 6 && absSlip > 0.1) {
+    const slipSign = Math.sign(slipNow) || Math.sign(state.yawRate) || Math.sign(input.steer) || 1;
+    let hold = throttleYaw * clamp(speed / 14, 0.45, 1.2);
+    if (inDriftWindow) hold *= 1.35;
+    if (absSlip > 0.82) hold *= Math.max(0.12, 1 - (absSlip - 0.82) * 2.1);
+    if (counterSteer) hold *= 0.28;
+    yawRate += slipSign * hold;
+  }
+
+  yawRate = clamp(yawRate, -2.85, 2.85);
   state.yawRate += (yawRate - state.yawRate) * Math.min(1, 10 * dt);
   state.steerVisual += (input.steer - state.steerVisual) * Math.min(1, 12 * dt);
   state.yaw += state.yawRate * dt;
@@ -184,13 +211,24 @@ export function stepVehicle(state, input, dt, world) {
   vLat = state.vx * rightX + state.vz * rightZ;
 
   const slip = Math.atan2(vLat, Math.max(Math.abs(vLong), 0.2));
-  let grip = spec.grip;
-  if (input.handbrake) grip = spec.handbrakeGrip;
-  else if (Math.abs(slip) > 0.22) grip *= 0.5;
-  if (counterSteer) grip *= 1.35;
+  const catchGrip = spec.catchGrip ?? 1.35;
+  let grip;
+  if (initiatingHb) {
+    grip = spec.handbrakeGrip * 0.82;
+  } else if (Math.abs(slip) > 0.16 || sliding) {
+    grip = rearGrip * 0.4;
+    if (input.throttle) grip *= 0.7;
+    if (input.handbrake && !initiatingHb) grip *= 0.78;
+    if (Math.abs(slip) > 0.82) grip = Math.max(grip, rearGrip * 0.7);
+  } else {
+    grip = frontGrip * 0.42 + rearGrip * 0.58;
+  }
+  if (counterSteer) grip *= catchGrip;
 
   vLat *= Math.exp(-grip * dt);
-  const scrub = Math.abs(Math.sin(slip)) * spec.scrub * (input.handbrake ? 0.7 : 1) * dt;
+  const windowScrub = inDriftWindow && input.throttle && !initiatingHb ? 0.7 : 1;
+  const hbScrub = initiatingHb ? 0.8 : 1;
+  const scrub = Math.abs(Math.sin(slip)) * spec.scrub * hbScrub * windowScrub * dt;
   vLong *= Math.max(0.9, 1 - scrub);
 
   state.vx = forwardX * vLong + rightX * vLat;
@@ -219,7 +257,10 @@ export function syncVehicleMesh(mesh, state, dt) {
   mesh.group.position.set(state.x, state.y || 0, state.z);
   mesh.group.rotation.y = state.yaw;
   const spin = state.speed * dt * 2.4;
-  for (const wheel of mesh.wheels) wheel.rotation.x += spin;
+  for (const wheel of mesh.wheels) {
+    const spinNode = wheel.userData.spin || wheel;
+    spinNode.rotation.x += spin;
+  }
   mesh.wheels[0].rotation.y = state.steerVisual * 0.45;
   mesh.wheels[1].rotation.y = state.steerVisual * 0.45;
 }
