@@ -324,11 +324,12 @@ function clampCameraPoint(point) {
 }
 
 function cameraRig() {
+  const compact = window.innerHeight < 520 || window.innerWidth < 720;
   if (cameraMode === 2) {
-    return { back: 3.4, height: 1.46, lookAhead: 12 };
+    return compact ? { back: 3.1, height: 1.28, lookAhead: 10 } : { back: 3.4, height: 1.46, lookAhead: 12 };
   }
-  if (cameraMode === 1) return { back: 4.2, height: 1.7, lookAhead: 12 };
-  return { back: 8.4, height: 3.3, lookAhead: 8 };
+  if (cameraMode === 1) return compact ? { back: 3.6, height: 1.42, lookAhead: 10 } : { back: 4.2, height: 1.7, lookAhead: 12 };
+  return compact ? { back: 5.4, height: 2.05, lookAhead: 9 } : { back: 8.4, height: 3.3, lookAhead: 8 };
 }
 
 function snapCamera() {

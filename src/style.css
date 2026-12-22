@@ -495,26 +495,26 @@ h1 {
   text-wrap: pretty;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 720px), (max-height: 520px) {
   h1 {
-    font-size: 36px;
-    line-height: 40px;
+    font-size: 28px;
+    line-height: 32px;
   }
 
   .garage-overlay {
-    align-items: flex-end;
-    padding: 16px;
+    align-items: stretch;
+    padding: 8px;
   }
 
   .garage-overlay .garage-card {
-    width: 100%;
-    max-height: 72%;
+    width: min(420px, 100%);
+    max-height: 100%;
     overflow: auto;
   }
 
   .garage-overlay .car-list {
     flex: none;
-    max-height: 22vh;
+    max-height: 28vh;
   }
 
   .garage-overlay .start-btn {
@@ -533,36 +533,83 @@ h1 {
     grid-template-columns: 1fr 1fr 1fr;
   }
 
-  .hud-top,
+  .hint,
   .hud-bottom {
-    flex-direction: column;
-  }
-
-  .hint {
     display: none;
   }
 
   .hud {
-    padding: 12px;
+    padding: 8px;
   }
 
-  .hud-bottom {
-    display: none;
+  .hud-top {
+    gap: 8px;
+  }
+
+  .panel {
+    min-width: 0;
+    padding: 8px 12px;
+  }
+
+  .big {
+    font-size: 22px;
+    line-height: 24px;
   }
 
   .touch-steer,
   .touch-drive {
     flex-direction: column;
+    gap: 8px;
+  }
+
+  .touch-steer {
+    left: 8px;
+    bottom: 8px;
+  }
+
+  .touch-drive {
+    right: 8px;
+    bottom: 8px;
   }
 
   .touch-tools {
-    top: auto;
-    bottom: 248px;
+    top: 8px;
+    bottom: auto;
+    left: 50%;
   }
 
   .touch-btn {
-    min-width: 64px;
-    min-height: 64px;
+    min-width: 56px;
+    min-height: 56px;
+    padding: 8px;
+    font-size: 14px;
+  }
+
+  .touch-gas {
+    min-width: 72px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .garage-overlay .garage-card {
+    width: min(520px, 100%);
+  }
+
+  .garage-overlay .car-list {
+    max-height: 22vh;
+  }
+
+  .hud-top {
+    justify-content: flex-start;
+  }
+
+  .panel.right {
+    margin-left: auto;
+  }
+
+  .touch-tools {
+    top: 76px;
+    bottom: auto;
   }
 }
 
