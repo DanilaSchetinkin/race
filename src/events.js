@@ -5,7 +5,8 @@ function wrapIndexDelta(from, to, count) {
   return delta;
 }
 
-export function createLapEvent(world) {
+export function createLapEvent(world, options = {}) {
+  const infinite = Boolean(options.infinite);
   const sampleCount = world.samples.length;
   const spawnHit = world.nearest(world.spawn.x, world.spawn.z, world.spawn.y || 0);
   const clipSeen = new Set();
@@ -17,6 +18,8 @@ export function createLapEvent(world) {
   let clips = 0;
   let clipWait = 0;
   let lastClip = 0;
+  let lap = 1;
+  let lapJustCompleted = false;
 
   function snapshot() {
     return {
@@ -25,6 +28,9 @@ export function createLapEvent(world) {
       lastClip,
       finished,
       armed,
+      lap,
+      infinite,
+      lapJustCompleted,
     };
   }
 
@@ -36,12 +42,15 @@ export function createLapEvent(world) {
     clips = 0;
     clipWait = 0;
     lastClip = 0;
+    lap = 1;
+    lapJustCompleted = false;
     clipSeen.clear();
     return snapshot();
   }
 
   function update(state, crashed, dt) {
     lastClip = 0;
+    lapJustCompleted = false;
     if (finished) return snapshot();
 
     clipWait = Math.max(0, clipWait - dt);
@@ -75,7 +84,15 @@ export function createLapEvent(world) {
     const distStart = Math.hypot(state.x - world.spawn.x, state.z - world.spawn.z);
     const sameFloor = Math.abs((state.y || 0) - (world.spawn.y || 0)) < 1.2;
     if (armed && progress >= sampleCount * 0.9 && distStart < 11 && sameFloor) {
-      finished = true;
+      if (infinite) {
+        lap += 1;
+        progress = 0;
+        armed = false;
+        clipSeen.clear();
+        lapJustCompleted = true;
+      } else {
+        finished = true;
+      }
     }
 
     return snapshot();

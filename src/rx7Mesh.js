@@ -64,7 +64,10 @@ function forceTextureColorSpace(material) {
   }
   for (const key of DATA_MAPS) {
     const texture = material[key];
-    if (texture) texture.colorSpace = THREE.NoColorSpace;
+    if (texture) {
+      texture.colorSpace = THREE.NoColorSpace;
+      texture.needsUpdate = true;
+    }
   }
 }
 
@@ -87,7 +90,11 @@ function standardFromSource(source) {
     side: THREE.DoubleSide,
   };
 
-  if (kind === "paint") {
+  if (name.startsWith("wireframe_")) {
+    params.color.setRGB(0.08, 0.1, 0.14, THREE.SRGBColorSpace);
+    params.metalness = 0.18;
+    params.roughness = 0.62;
+  } else if (kind === "paint") {
     params.metalness = 0.58;
     params.roughness = 0.26;
     params.color.setRGB(0.93, 0.5, 0.09, THREE.SRGBColorSpace);

@@ -66,14 +66,6 @@ function makeAsphaltMaps() {
   rctx.fillRect(70, 0, 54, 512);
   rctx.fillRect(388, 0, 54, 512);
 
-  ctx.strokeStyle = "rgba(214, 196, 132, 0.42)";
-  ctx.lineWidth = 8;
-  ctx.setLineDash([36, 26]);
-  ctx.beginPath();
-  ctx.moveTo(256, 0);
-  ctx.lineTo(256, 512);
-  ctx.stroke();
-
   return {
     map: configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1),
     roughnessMap: configureCanvasTexture(new THREE.CanvasTexture(rough), 1, 1, false),
@@ -258,11 +250,11 @@ function addRoadMesh(scene, samples, asphaltMaps) {
     const left = s.point.clone().addScaledVector(s.normal, ROAD_HALF);
     const right = s.point.clone().addScaledVector(s.normal, -ROAD_HALF);
     positions.push(left.x, s.point.y + 0.04, left.z, right.x, s.point.y + 0.04, right.z);
-    uvs.push(0, distance / 3.2, (ROAD_HALF * 2) / 3.2, distance / 3.2);
+    uvs.push(0, distance / 3.2, 1, distance / 3.2);
     const next = (i + 1) % samples.length;
     const a = i * 2;
     const b = next * 2;
-    indices.push(a, a + 1, b, a + 1, b + 1, b);
+    indices.push(a, b, a + 1, a + 1, b, b + 1);
   }
 
   const roadGeo = new THREE.BufferGeometry();
@@ -400,6 +392,33 @@ function addRampMarkings(scene, samples) {
   }
 }
 
+function addGarageAccents(scene) {
+  const accentGeo = new THREE.BoxGeometry(0.18, 1.15, 0.12);
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xffffff,
+    emissiveIntensity: 1.15,
+    roughness: 0.34,
+  });
+  const accents = new THREE.InstancedMesh(accentGeo, accentMat, FLOOR_COUNT * 6);
+  const colors = [0x52c8ff, 0xffc15a, 0xff668a];
+  const dummy = new THREE.Object3D();
+  let index = 0;
+  for (let floor = 0; floor < FLOOR_COUNT; floor += 1) {
+    const y = floor * FLOOR_H + 0.82;
+    for (let i = 0; i < 6; i += 1) {
+      dummy.position.set(-42 + i * 16.8, y, -GARAGE_D * 0.5 + 0.28);
+      dummy.updateMatrix();
+      accents.setMatrixAt(index, dummy.matrix);
+      accents.setColorAt(index, new THREE.Color(colors[floor]));
+      index += 1;
+    }
+  }
+  accents.instanceMatrix.needsUpdate = true;
+  accents.instanceColor.needsUpdate = true;
+  scene.add(accents);
+}
+
 function addCones(scene, markers) {
   const coneGeo = new THREE.ConeGeometry(0.26, 0.68, 10);
   const coneMat = new THREE.MeshStandardMaterial({
@@ -465,26 +484,26 @@ function addGarageShell(scene, samples) {
   const concrete = new THREE.MeshStandardMaterial({
     map: slabMaps.map,
     roughnessMap: slabMaps.roughnessMap,
-    color: 0xc5c9d0,
+    color: 0x9aa0a8,
     roughness: 0.88,
     metalness: 0.04,
   });
   const wallMat = new THREE.MeshStandardMaterial({
     map: wallTex,
-    color: 0xc8ced6,
+    color: 0x9aa1aa,
     roughness: 0.9,
     metalness: 0.04,
   });
   const beamMat = new THREE.MeshStandardMaterial({
     map: beamMaps.map,
     roughnessMap: beamMaps.roughnessMap,
-    color: 0xb4bac2,
+    color: 0x9299a2,
     roughness: 0.84,
     metalness: 0.06,
   });
   const columnMat = new THREE.MeshStandardMaterial({
     map: columnTex,
-    color: 0xd0d5dc,
+    color: 0xa2a9b2,
     roughness: 0.86,
     metalness: 0.05,
   });
@@ -867,6 +886,7 @@ export function createWorld(scene) {
   addRampBodies(scene, samples);
   addCurbsAndBarriers(scene, samples);
   addRampMarkings(scene, samples);
+  addGarageAccents(scene);
   addCones(scene, driftZone.clipMarkers);
   const drive = makeDrive(samples, columns);
 

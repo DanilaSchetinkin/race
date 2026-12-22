@@ -26,8 +26,10 @@ const hud = document.querySelector("#hud");
 const finishEl = document.querySelector("#finish");
 const carList = document.querySelector("#car-list");
 const mapList = document.querySelector("#map-list");
+const modeList = document.querySelector("#mode-list");
 const garageLead = document.querySelector("#garage-lead");
 const eventLabel = document.querySelector("#event-label");
+const eventLapEl = document.querySelector("#event-lap");
 const carSpecs = document.querySelector("#car-specs");
 const startBtn = document.querySelector("#start-btn");
 const againBtn = document.querySelector("#again-btn");
@@ -85,12 +87,32 @@ const MAPS = [
   },
 ];
 
+const MODES = [
+  {
+    id: "once",
+    name: "Один круг",
+    blurb: "Финиш после первого круга.",
+    infinite: false,
+  },
+  {
+    id: "endless",
+    name: "Бесконечные круги",
+    blurb: "Круги идут дальше, счёт не обрывается.",
+    infinite: true,
+  },
+];
+
 const fx = createFx(scene);
 const audio = createAudio();
 
 let selectedMap = MAPS[0];
+let selectedMode = MODES[0];
 let world = selectedMap.create(scene);
-let lapEvent = createLapEvent(world);
+let lapEvent = createLapEvent(world, { infinite: selectedMode.infinite });
+
+function rebuildLapEvent() {
+  lapEvent = createLapEvent(world, { infinite: selectedMode.infinite });
+}
 
 let selected = CARS[0];
 let mesh = createVehicleMesh(selected);
@@ -125,9 +147,19 @@ function renderGarage() {
       </button>
     `,
   ).join("");
-  garageLead.textContent = selectedMap.lead;
-  startBtn.textContent = selectedMap.start;
-  eventLabel.textContent = selectedMap.event;
+  modeList.innerHTML = MODES.map(
+    (mode) => `
+      <button class="map-option${mode.id === selectedMode.id ? " active" : ""}" data-mode="${mode.id}" type="button">
+        <strong>${mode.name}</strong>
+        <span>${mode.blurb}</span>
+      </button>
+    `,
+  ).join("");
+  garageLead.textContent = selectedMode.infinite
+    ? `${selectedMap.lead} Режим без финиша: круги идут дальше.`
+    : selectedMap.lead;
+  startBtn.textContent = selectedMode.infinite ? "Выехать без финиша" : selectedMap.start;
+  eventLabel.textContent = selectedMode.infinite ? "Бесконечные круги" : selectedMap.event;
   carList.innerHTML = CARS.map(
     (car) => `
       <button class="car-option${car.id === selected.id ? " active" : ""}" data-id="${car.id}" type="button">
@@ -176,7 +208,7 @@ function setMap(map) {
   selectedMap = map;
   clearWorldScene();
   world = selectedMap.create(scene);
-  lapEvent = createLapEvent(world);
+  rebuildLapEvent();
   resetVehicle(state, world.spawn);
   syncVehicleMesh(mesh, state, 0);
   for (const child of scene.children) {
@@ -291,6 +323,7 @@ function resetRun() {
   lapEvent.reset();
   hideFinish();
   eventProgressEl.textContent = "0%";
+  eventLapEl.textContent = "Круг 1";
   eventClipsEl.textContent = "Клипы 0";
 }
 
@@ -402,6 +435,7 @@ function updateScore(dt, crashed) {
 
 function updateEventHud(eventState) {
   eventProgressEl.textContent = `${Math.round(eventState.progress * 100)}%`;
+  eventLapEl.textContent = `Круг ${eventState.lap}`;
   eventClipsEl.textContent = `Клипы ${eventState.clips}`;
 }
 
@@ -441,6 +475,16 @@ mapList.addEventListener("click", (event) => {
   if (!button) return;
   const map = MAPS.find((item) => item.id === button.dataset.map);
   if (map) setMap(map);
+});
+
+modeList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-mode]");
+  if (!button) return;
+  const mode = MODES.find((item) => item.id === button.dataset.mode);
+  if (!mode || mode.id === selectedMode.id) return;
+  selectedMode = mode;
+  rebuildLapEvent();
+  renderGarage();
 });
 
 carList.addEventListener("click", (event) => {
@@ -497,6 +541,7 @@ window.__race = () => ({
   event: lapEvent.snapshot(),
   car: selected.id,
   map: selectedMap.id,
+  mode: selectedMode.id,
   kind: world.kind,
   cameraMode,
 });

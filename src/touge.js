@@ -338,11 +338,11 @@ function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
     const left = s.point.clone().addScaledVector(s.normal, roadHalf);
     const right = s.point.clone().addScaledVector(s.normal, -roadHalf);
     positions.push(left.x, s.point.y + 0.04, left.z, right.x, s.point.y + 0.04, right.z);
-    uvs.push(0, distance / 3.2, (roadHalf * 2) / 3.2, distance / 3.2);
+    uvs.push(0, distance / 3.2, 1, distance / 3.2);
     const next = (i + 1) % samples.length;
     const a = i * 2;
     const b = next * 2;
-    indices.push(a, a + 1, b, a + 1, b + 1, b);
+    indices.push(a, b, a + 1, a + 1, b, b + 1);
   }
 
   const roadGeo = new THREE.BufferGeometry();
@@ -385,8 +385,8 @@ function addShoulders(scene, samples, roadHalf) {
     const next = (i + 1) % samples.length;
     const a = i * 4;
     const b = next * 4;
-    indices.push(a, a + 1, b, a + 1, b + 1, b);
-    indices.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2);
+    indices.push(a, b, a + 1, a + 1, b, b + 1);
+    indices.push(a + 2, b + 2, a + 3, a + 3, b + 2, b + 3);
   }
 
   const geo = new THREE.BufferGeometry();
@@ -640,6 +640,33 @@ function addRoadsideLamps(scene, samples, roadHalf) {
   }
 }
 
+function addRoadsideReflectors(scene, samples, roadHalf) {
+  const reflectorGeo = new THREE.BoxGeometry(0.16, 0.42, 0.1);
+  const reflectorMat = new THREE.MeshStandardMaterial({
+    color: 0xffc15a,
+    emissive: 0xff9a3c,
+    emissiveIntensity: 1.25,
+    roughness: 0.32,
+  });
+  const spots = [];
+  for (let i = 12; i < samples.length; i += 28) {
+    const sample = samples[i];
+    const side = i % 2 === 0 ? 1 : -1;
+    const pos = sample.point.clone().addScaledVector(sample.normal, side * (roadHalf + 0.82));
+    spots.push({ x: pos.x, y: pos.y + 0.25, z: pos.z, yaw: Math.atan2(sample.tangent.x, sample.tangent.z) });
+  }
+  const reflectors = new THREE.InstancedMesh(reflectorGeo, reflectorMat, spots.length);
+  const dummy = new THREE.Object3D();
+  spots.forEach((spot, index) => {
+    dummy.position.set(spot.x, spot.y, spot.z);
+    dummy.rotation.y = spot.yaw;
+    dummy.updateMatrix();
+    reflectors.setMatrixAt(index, dummy.matrix);
+  });
+  reflectors.instanceMatrix.needsUpdate = true;
+  scene.add(reflectors);
+}
+
 function addCones(scene, markers) {
   const coneGeo = new THREE.ConeGeometry(0.26, 0.68, 10);
   const coneMat = new THREE.MeshStandardMaterial({
@@ -791,6 +818,7 @@ export function createTougeWorld(scene) {
   addGuardrails(scene, samples, roadHalf);
   addTrees(scene, samples, roadHalf);
   addRoadsideLamps(scene, samples, roadHalf);
+  addRoadsideReflectors(scene, samples, roadHalf);
   addCones(scene, driftZone.clipMarkers);
 
   const drive = makeDrive(samples, roadHalf);
