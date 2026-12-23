@@ -123,7 +123,6 @@ const MODES = [
 
 const fx = createFx(scene);
 const audio = createAudio();
-const remotes = createRemoteFleet(scene, buildMesh);
 
 let selectedMap = MAPS[0];
 let selectedMode = MODES[0];
@@ -138,7 +137,7 @@ function rebuildLapEvent() {
   lapEvent = createLapEvent(world, { infinite: selectedMode.infinite });
 }
 
-let selected = CARS[0];
+let selected = CARS.find((car) => car.id === "kaze") || CARS[0];
 let mesh = { group: new THREE.Group(), wheels: [] };
 mesh.group.userData.keep = true;
 scene.add(mesh.group);
@@ -152,6 +151,15 @@ async function buildMesh(car) {
   if (car.model === "aoyama") return loadAoyamaMesh();
   return createVehicleMesh(car);
 }
+
+async function waitForLocalMesh() {
+  const started = performance.now();
+  while (!meshReady && performance.now() - started < 20000) {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+}
+
+const remotes = createRemoteFleet(scene, buildMesh, waitForLocalMesh);
 
 function orderedRoster() {
   return [...(net?.roster?.() || [])].sort(
@@ -320,11 +328,7 @@ async function setCar(car) {
   renderGarage();
   meshReady = false;
   startBtn.disabled = true;
-  setLoadStatus(
-    car.model === "rx7" || car.model === "aoyama"
-      ? `Загрузка ${car.name}… Это может занять несколько секунд.`
-      : "Загрузка машины…",
-  );
+  setLoadStatus(car.model === "rx7" || car.model === "aoyama" ? `Загрузка ${car.name}…` : "Загрузка машины…");
   try {
     const nextMesh = await buildMesh(selected);
     if (token !== meshToken) return;
@@ -693,6 +697,9 @@ function applySession(session) {
     resetVehicle(state, currentSpawn());
     syncVehicleMesh(mesh, state, 0);
   }
+  if (!net.host && session.hostId && session.phase === "lobby") {
+    setPartyStatus("Вы в комнате. Хост выбирает карту и стартует.");
+  }
   applyingSession = false;
   renderGarage();
 }
@@ -877,13 +884,30 @@ function saveRoom() {
   else sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, host: net.host }));
 }
 
+function savedRoom() {
+  try {
+    return JSON.parse(sessionStorage.getItem(ROOM_KEY) || "null");
+  } catch {
+    sessionStorage.removeItem(ROOM_KEY);
+    return null;
+  }
+}
+
 async function enterRoom(code, asHost) {
   partyMode = "friends";
   const ok = asHost ? await net.rejoinRoom(code, true) : await net.joinRoom(code);
   if (ok) {
     saveRoom();
     net.setProfile({ car: selected.id, name: asHost ? "Хост" : "Друг" });
-    setPartyStatus(asHost ? "Отправьте другу код или ссылку." : "Вы в комнате. Хост выбирает карту и стартует.");
+    if (asHost) setPartyStatus("Отправьте другу код или ссылку.");
+    else if (!net.session().hostId) setPartyStatus("Вы в комнате. Ждём хоста.");
+    else setPartyStatus("Вы в комнате. Хост выбирает карту и стартует.");
+    if (!asHost) {
+      window.setTimeout(() => {
+        if (!net.active || net.host || net.session().hostId) return;
+        setPartyStatus("Хост пока не найден. Пусть он создаст комнату с этим кодом.", true);
+      }, 7000);
+    }
   }
   renderGarage();
   return ok;
@@ -935,12 +959,9 @@ const invitedRoom = normalizeRoomCode(new URLSearchParams(location.search).get("
 if (invitedRoom.length >= 4) {
   partyMode = "friends";
   roomCodeInput.value = invitedRoom;
-  enterRoom(invitedRoom, false);
+  const saved = savedRoom();
+  enterRoom(invitedRoom, Boolean(saved?.host && saved.code === invitedRoom));
 } else {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(ROOM_KEY) || "null");
-    if (saved?.code) enterRoom(saved.code, Boolean(saved.host));
-  } catch {
-    sessionStorage.removeItem(ROOM_KEY);
-  }
+  const saved = savedRoom();
+  if (saved?.code) enterRoom(saved.code, Boolean(saved.host));
 }

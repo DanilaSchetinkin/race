@@ -4,6 +4,16 @@ const APP_ID = "danilaschetinkin.github.io/race";
 const MAX_PLAYERS = 4;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const POSE_INTERVAL_MS = 50;
+const CONNECT_TIMEOUT_MS = 12000;
+
+function withTimeout(promise, ms, message) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      setTimeout(() => reject(new Error(message)), ms);
+    }),
+  ]);
+}
 
 function randomCode() {
   let code = "";
@@ -178,11 +188,11 @@ export function createNet(handlers = {}) {
     });
 
     try {
-      const self = await room.getSelf();
+      const self = await withTimeout(room.getSelf(), CONNECT_TIMEOUT_MS, "timeout");
       selfId = self.userId;
     } catch (error) {
       console.error(error);
-      emitStatus("error", "Не удалось войти в комнату.");
+      emitStatus("error", "Не удалось войти в комнату. Проверьте интернет и попробуйте ещё раз.");
       await leave();
       return false;
     }

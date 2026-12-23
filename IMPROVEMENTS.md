@@ -56,7 +56,9 @@
 
 - Пять спеков в `src/cars.js`: RX-7, KAZE, GUREN, SORYU, KUROGANE. Кроме `power`, `steer`, `grip` характер задают `frontGrip`, `rearGrip`, `throttleYaw`, `holdAlign`, `catchGrip`, `catchAlign`.
 - KAZE — процедурный силуэт в `src/carMesh.js` (экструзия, арки, диски). Это правильный путь для своих машин без лицензий.
-- RX-7 грузится из `public/models/rx7/` через `MTLLoader.preload()` и `OBJLoader.setMaterials` в `src/rx7Mesh.js`. Колёса собираются в пивоты `wheel_fl/fr/rl/rr`, затем сажаются на `createWheelRig` из `src/wheelRig.js`. Масштаб от колесной базы `305.3 → 2.425`. Шаблон клонируется, повторная загрузка не нужна.
+- RX-7 грузится из `public/models/rx7/rx7.glb` через `GLTFLoader` в `src/rx7Mesh.js`. Колёса собираются в пивоты `wheel_fl/fr/rl/rr`, затем сажаются на `createWheelRig` из `src/wheelRig.js`. Масштаб от колесной базы `305.3 → 2.425`. Шаблон клонируется, повторная загрузка не нужна.
+- AOYAMA грузится из `public/models/aoyama/aoyama.glb`. Кузов после покраски сливается по материалам, колёса остаются отдельными.
+- Гараж по умолчанию открывает KAZE, чтобы старт не ждал тяжёлую модель.
 - Свои имена KAZE / GUREN / SORYU / KUROGANE оставляем. RX-7 — пользовательский ассет, не витрина автопроизводителя.
 
 ### Мир и атмосфера

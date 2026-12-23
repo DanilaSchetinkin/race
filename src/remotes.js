@@ -47,7 +47,7 @@ function lerpAngle(from, to, t) {
   return from + delta * t;
 }
 
-export function createRemoteFleet(scene, buildMesh) {
+export function createRemoteFleet(scene, buildMesh, waitReady) {
   const remotes = new Map();
 
   function ensure(id, profile) {
@@ -75,6 +75,8 @@ export function createRemoteFleet(scene, buildMesh) {
   async function loadCar(remote, car) {
     const token = ++remote.token;
     try {
+      if (waitReady) await waitReady();
+      if (token !== remote.token || !remotes.has(remote.id)) return;
       const mesh = await buildMesh(car);
       if (token !== remote.token || !remotes.has(remote.id)) return;
       scene.remove(remote.mesh.group);

@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { MTLLoader } from "three/addons/loaders/MTLLoader.js";
-import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createWheelRig } from "./wheelRig.js";
 
 const MODEL_PATH = `${import.meta.env.BASE_URL}models/rx7/`;
@@ -180,7 +179,7 @@ function attachWheelPivots(model) {
     model.add(pivot);
 
     for (const part of parts) {
-      model.remove(part);
+      part.parent.remove(part);
       part.position.sub(center);
       pivot.add(part);
     }
@@ -212,13 +211,9 @@ function orientAndScale(model) {
 }
 
 async function buildTemplate() {
-  const mtlLoader = new MTLLoader().setPath(MODEL_PATH);
-  const materials = await mtlLoader.loadAsync("rx7.mtl");
-  materials.preload();
-
-  const objLoader = new OBJLoader().setPath(MODEL_PATH);
-  objLoader.setMaterials(materials);
-  const model = await objLoader.loadAsync("rx7.obj");
+  const loader = new GLTFLoader().setPath(MODEL_PATH);
+  const gltf = await loader.loadAsync("rx7.glb");
+  const model = gltf.scene;
   prepareMaterials(model);
   const pivots = attachWheelPivots(model);
   const holder = orientAndScale(model);

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createWheelRig } from "./wheelRig.js";
 
 const MODEL_PATH = `${import.meta.env.BASE_URL}models/aoyama/`;
@@ -13,11 +14,24 @@ const WHEEL_SETS = [
 ];
 
 let templatePromise = null;
+const paintCache = new Map();
+
+function paintKind(name) {
+  const key = String(name || "").toLowerCase();
+  if (key.startsWith("window")) return "glass";
+  if (key.includes("light") || key.includes("break")) {
+    return key.includes("break") || key.includes("rear") ? "rear-light" : "front-light";
+  }
+  if (key.startsWith("tire")) return "tire";
+  return "body";
+}
 
 function paintFor(name) {
-  const key = String(name || "").toLowerCase();
-  if (key.startsWith("window")) {
-    return new THREE.MeshStandardMaterial({
+  const kind = paintKind(name);
+  if (paintCache.has(kind)) return paintCache.get(kind);
+  let material;
+  if (kind === "glass") {
+    material = new THREE.MeshStandardMaterial({
       color: 0x1a2836,
       metalness: 0.2,
       roughness: 0.12,
@@ -25,29 +39,30 @@ function paintFor(name) {
       opacity: 0.38,
       depthWrite: false,
     });
-  }
-  if (key.includes("light") || key.includes("break")) {
-    const rear = key.includes("break") || key.includes("rear");
-    return new THREE.MeshStandardMaterial({
+  } else if (kind === "rear-light" || kind === "front-light") {
+    const rear = kind === "rear-light";
+    material = new THREE.MeshStandardMaterial({
       color: rear ? 0xff2a3a : 0xfff4d2,
       emissive: rear ? 0xff2a3a : 0xfff1c9,
       emissiveIntensity: 0.45,
       metalness: 0.15,
       roughness: 0.28,
     });
-  }
-  if (key.startsWith("tire")) {
-    return new THREE.MeshStandardMaterial({
+  } else if (kind === "tire") {
+    material = new THREE.MeshStandardMaterial({
       color: 0x111318,
       metalness: 0.18,
       roughness: 0.72,
     });
+  } else {
+    material = new THREE.MeshStandardMaterial({
+      color: 0xc5d0dc,
+      metalness: 0.42,
+      roughness: 0.34,
+    });
   }
-  return new THREE.MeshStandardMaterial({
-    color: 0xc5d0dc,
-    metalness: 0.42,
-    roughness: 0.34,
-  });
+  paintCache.set(kind, material);
+  return material;
 }
 
 function prepareModel(root) {
@@ -81,6 +96,41 @@ function attachWheelPivots(model) {
   return pivots;
 }
 
+function mergeStaticMeshes(root) {
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map();
+  const meshes = [];
+  root.traverse((node) => {
+    if (!node.isMesh) return;
+    if (node.parent?.name?.startsWith("wheel_")) return;
+    meshes.push(node);
+  });
+
+  for (const mesh of meshes) {
+    const key = mesh.material.uuid;
+    if (!buckets.has(key)) buckets.set(key, { material: mesh.material, geos: [], meshes: [] });
+    const geometry = mesh.geometry.clone();
+    geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld));
+    buckets.get(key).geos.push(geometry);
+    buckets.get(key).meshes.push(mesh);
+  }
+
+  for (const bucket of buckets.values()) {
+    const merged = mergeGeometries(bucket.geos, false);
+    for (const geometry of bucket.geos) geometry.dispose();
+    if (!merged) continue;
+    for (const mesh of bucket.meshes) {
+      mesh.parent.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    const combined = new THREE.Mesh(merged, bucket.material);
+    combined.castShadow = true;
+    combined.receiveShadow = true;
+    root.add(combined);
+  }
+}
+
 function orientAndScale(model) {
   const holder = new THREE.Group();
   model.rotation.y = Math.PI;
@@ -103,10 +153,12 @@ function orientAndScale(model) {
 }
 
 async function buildTemplate() {
-  const loader = new OBJLoader().setPath(MODEL_PATH);
-  const model = await loader.loadAsync("aoyama.obj");
+  const loader = new GLTFLoader().setPath(MODEL_PATH);
+  const gltf = await loader.loadAsync("aoyama.glb");
+  const model = gltf.scene;
   prepareModel(model);
   attachWheelPivots(model);
+  mergeStaticMeshes(model);
   return orientAndScale(model);
 }
 
