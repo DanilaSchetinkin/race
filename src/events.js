@@ -12,6 +12,11 @@ export function createLapEvent(world, options = {}) {
   const clipSeen = new Set();
 
   let lastIndex = spawnHit.index;
+  let previousAlong = 0;
+  let previousPosition;
+  const visited = new Set();
+  const forwardX = Math.sin(world.spawn.yaw);
+  const forwardZ = Math.cos(world.spawn.yaw);
   let progress = 0;
   let armed = false;
   let finished = false;
@@ -23,7 +28,7 @@ export function createLapEvent(world, options = {}) {
 
   function snapshot() {
     return {
-      progress: Math.min(1, progress / sampleCount),
+      progress: Math.min(finished ? 1 : .99, progress / sampleCount),
       clips,
       lastClip,
       finished,
@@ -35,6 +40,9 @@ export function createLapEvent(world, options = {}) {
   }
 
   function reset() {
+    previousAlong = 0;
+    previousPosition = null;
+    visited.clear();
     lastIndex = spawnHit.index;
     progress = 0;
     armed = false;
@@ -59,12 +67,16 @@ export function createLapEvent(world, options = {}) {
 
     if (nearRoute) {
       const delta = wrapIndexDelta(lastIndex, hit.index, sampleCount);
-      if (delta > 0 && delta < 28) {
-        progress += delta;
-        lastIndex = hit.index;
+      const travel = previousPosition ? Math.hypot(state.x - previousPosition.x, state.z - previousPosition.z) : 0;
+      if (delta > 0 && delta < 28 && travel < 6) {
+        for (let k = 1; k <= delta; k++) visited.add((lastIndex + k) % sampleCount);
+        progress = visited.size;
       }
+      lastIndex = hit.index;
     }
 
+    else lastIndex = hit.index;
+    previousPosition = { x: state.x, z: state.z };
     if (progress > sampleCount * 0.12) armed = true;
 
     const markers = world.driftZone.clipMarkers;
@@ -81,16 +93,23 @@ export function createLapEvent(world, options = {}) {
       }
     }
 
-    const distStart = Math.hypot(state.x - world.spawn.x, state.z - world.spawn.z);
+    const dx = state.x - world.spawn.x, dz = state.z - world.spawn.z;
+    const along = dx * forwardX + dz * forwardZ;
+    const across = dx * forwardZ - dz * forwardX;
+    const crossed = previousAlong < 0 && along >= 0 && along - previousAlong < 5;
+    previousAlong = along;
     const sameFloor = Math.abs((state.y || 0) - (world.spawn.y || 0)) < 1.2;
-    if (armed && progress >= sampleCount * 0.9 && distStart < 11 && sameFloor) {
+    if (armed && progress >= sampleCount * 0.9 && crossed && Math.abs(across) <= world.roadHalf && sameFloor) {
       if (infinite) {
         lap += 1;
+        visited.clear();
+        lastIndex = hit.index;
         progress = 0;
         armed = false;
         clipSeen.clear();
         lapJustCompleted = true;
       } else {
+        progress = sampleCount;
         finished = true;
       }
     }

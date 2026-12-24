@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createWheelRig } from "./wheelRig.js";
+import { addCarLights } from "./carLights.js";
 
 const MODEL_PATH = `${import.meta.env.BASE_URL}models/rx7/`;
 const WHEELBASE_UNITS = 305.3;
@@ -94,8 +95,8 @@ function standardFromSource(source) {
     params.metalness = 0.18;
     params.roughness = 0.62;
   } else if (kind === "paint") {
-    params.metalness = 0.58;
-    params.roughness = 0.26;
+    params.metalness = 0.55;
+    params.roughness = 0.22;
     params.color.setRGB(0.93, 0.5, 0.09, THREE.SRGBColorSpace);
   } else if (kind === "carbon") {
     params.metalness = 0.32;
@@ -111,16 +112,16 @@ function standardFromSource(source) {
     params.metalness = 0.2;
     params.roughness = 0.28;
     params.emissive.copy(params.color);
-    params.emissiveIntensity = 0.35;
+    params.emissiveIntensity = name.includes("tail") || name.includes("brake") ? 0.7 : 0.55;
   } else if (kind === "glass") {
-    params.metalness = 0.08;
-    params.roughness = 0.08;
+    params.metalness = 0.06;
+    params.roughness = 0.07;
     params.transparent = true;
-    params.opacity = name.startsWith("glass") ? 0.26 : name === "hl_glss" ? 0.34 : 0.32;
+    params.opacity = name.startsWith("glass") ? 0.34 : name === "hl_glss" ? 0.4 : 0.38;
     params.depthWrite = false;
-    params.color.setRGB(0.18, 0.22, 0.26, THREE.SRGBColorSpace);
-    if (name === "hl_glss") params.color.setRGB(0.28, 0.3, 0.34, THREE.SRGBColorSpace);
-    if (name.startsWith("veilside_white")) params.color.setRGB(0.14, 0.16, 0.2, THREE.SRGBColorSpace);
+    params.color.setRGB(0.32, 0.4, 0.46, THREE.SRGBColorSpace);
+    if (name === "hl_glss") params.color.setRGB(0.42, 0.46, 0.5, THREE.SRGBColorSpace);
+    if (name.startsWith("veilside_white")) params.color.setRGB(0.28, 0.32, 0.36, THREE.SRGBColorSpace);
   } else {
     const shininess = source.shininess ?? 30;
     params.metalness = source.map ? 0.18 : 0.28;
@@ -222,28 +223,11 @@ async function buildTemplate() {
 }
 
 function addRx7Lights(group) {
-  const length = 4.42;
-  const width = 1.98;
-  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff4d2 });
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a3a });
-  for (const x of [-width * 0.3, width * 0.3]) {
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.06), headMat);
-    head.position.set(x, 0.58, 1.82);
-    group.add(head);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.05), tailMat);
-    tail.position.set(x, 0.76, -2.03);
-    group.add(tail);
-  }
-
-  const fill = new THREE.PointLight(0xffe2b8, 6, 8, 2);
+  const tails = addCarLights(group, { length: 4.42, width: 1.98, glow: 0xffb347, headY: 0.58, tailY: 0.76 });
+  group.userData.tails = tails;
+  const fill = new THREE.PointLight(0xffe2b8, 3.4, 7, 2);
   fill.position.set(0, 1.1, 0);
   group.add(fill);
-
-  const headlight = new THREE.SpotLight(0xfff1d0, 10, 36, 0.48, 0.55, 1.6);
-  headlight.position.set(0, 0.55, length * 0.42);
-  headlight.target.position.set(0, 0.1, length * 0.42 + 14);
-  group.add(headlight);
-  group.add(headlight.target);
 }
 
 function mountRx7WheelRig(group, visual, name, steer) {
@@ -280,5 +264,5 @@ export async function loadRx7Mesh() {
   const wheels = WHEEL_SETS
     .map((set) => mountRx7WheelRig(group, visual, set.pivot, set.steer))
     .filter(Boolean);
-  return { group, wheels };
+  return { group, wheels, tails: group.userData.tails };
 }

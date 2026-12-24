@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createWheelRig } from "./wheelRig.js";
+import { addCarLights as addSharedCarLights } from "./carLights.js";
 
 const MODEL_PATH = `${import.meta.env.BASE_URL}models/aoyama/`;
 const TARGET_LENGTH = 4.58;
@@ -32,11 +33,11 @@ function paintFor(name) {
   let material;
   if (kind === "glass") {
     material = new THREE.MeshStandardMaterial({
-      color: 0x1a2836,
-      metalness: 0.2,
-      roughness: 0.12,
+      color: 0x6f8494,
+      metalness: 0.08,
+      roughness: 0.1,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.42,
       depthWrite: false,
     });
   } else if (kind === "rear-light" || kind === "front-light") {
@@ -44,7 +45,7 @@ function paintFor(name) {
     material = new THREE.MeshStandardMaterial({
       color: rear ? 0xff2a3a : 0xfff4d2,
       emissive: rear ? 0xff2a3a : 0xfff1c9,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.62,
       metalness: 0.15,
       roughness: 0.28,
     });
@@ -55,10 +56,12 @@ function paintFor(name) {
       roughness: 0.72,
     });
   } else {
-    material = new THREE.MeshStandardMaterial({
+    material = new THREE.MeshPhysicalMaterial({
       color: 0xc5d0dc,
-      metalness: 0.42,
-      roughness: 0.34,
+      metalness: 0.5,
+      roughness: 0.24,
+      clearcoat: 0.4,
+      clearcoatRoughness: 0.18,
     });
   }
   paintCache.set(kind, material);
@@ -108,7 +111,9 @@ function mergeStaticMeshes(root) {
   });
 
   for (const mesh of meshes) {
-    const key = mesh.material.uuid;
+    // Some body panels have UVs and others don't. Only merge compatible buffers.
+    const attributes = Object.keys(mesh.geometry.attributes).sort().join(",");
+    const key = [mesh.material.uuid, Boolean(mesh.geometry.index), attributes].join(":");
     if (!buckets.has(key)) buckets.set(key, { material: mesh.material, geos: [], meshes: [] });
     const geometry = mesh.geometry.clone();
     geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld));
@@ -162,16 +167,12 @@ async function buildTemplate() {
   return orientAndScale(model);
 }
 
-function addCarLights(group) {
-  const fill = new THREE.PointLight(0xd7e6ff, 5, 8, 2);
+function addAoyamaLights(group) {
+  const tails = addSharedCarLights(group, { length: 4.58, width: 2.1, glow: 0x9ecbff, headY: 0.56, tailY: 0.62 });
+  group.userData.tails = tails;
+  const fill = new THREE.PointLight(0xd7e6ff, 2.8, 7, 2);
   fill.position.set(0, 1.05, 0);
   group.add(fill);
-
-  const headlight = new THREE.SpotLight(0xfff1d0, 10, 36, 0.48, 0.55, 1.6);
-  headlight.position.set(0, 0.55, 1.9);
-  headlight.target.position.set(0, 0.1, 16);
-  group.add(headlight);
-  group.add(headlight.target);
 }
 
 function mountWheelRig(group, visual, name, steer) {
@@ -202,11 +203,11 @@ export async function loadAoyamaMesh() {
   const visual = template.clone(true);
   const group = new THREE.Group();
   group.add(visual);
-  addCarLights(group);
+  addAoyamaLights(group);
   group.updateMatrixWorld(true);
 
   const wheels = WHEEL_SETS
     .map((set) => mountWheelRig(group, visual, set.pivot, set.steer))
     .filter(Boolean);
-  return { group, wheels };
+  return { group, wheels, tails: group.userData.tails };
 }

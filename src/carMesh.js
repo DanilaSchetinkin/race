@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { createWheelRig } from "./wheelRig.js";
+import { makeBodyPaint, makeGlassPaint } from "./materials.js";
+import { addCarLights } from "./carLights.js";
 
 function orientExtrusion(geometry, depth) {
   geometry.translate(0, 0, -depth / 2);
@@ -92,21 +94,13 @@ function makeWheel(tireMat, rimMat) {
 export function createCarMesh(spec) {
   const group = new THREE.Group();
 
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: spec.color,
-    metalness: 0.72,
-    roughness: 0.22,
-  });
+  const bodyMat = makeBodyPaint(spec.color);
   const darkMat = new THREE.MeshStandardMaterial({
     color: 0x0b0d12,
     metalness: 0.45,
     roughness: 0.42,
   });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x101820,
-    metalness: 0.85,
-    roughness: 0.1,
-  });
+  const glassMat = makeGlassPaint();
   const rimMat = new THREE.MeshStandardMaterial({
     color: 0xc5ced8,
     metalness: 0.88,
@@ -186,26 +180,6 @@ export function createCarMesh(spec) {
     wheels.push(rig);
   }
 
-  const headMat = new THREE.MeshBasicMaterial({ color: 0xfff4d2 });
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xff2a3a });
-  for (const x of [-spec.width * 0.3, spec.width * 0.3]) {
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.06), headMat);
-    head.position.set(x, 0.46, spec.length * 0.5);
-    group.add(head);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.05), tailMat);
-    tail.position.set(x, 0.5, -spec.length * 0.5);
-    group.add(tail);
-  }
-
-  const glow = new THREE.PointLight(spec.glow, 3.2, 8, 2);
-  glow.position.set(0, 0.18, 0);
-  group.add(glow);
-
-  const headlight = new THREE.SpotLight(0xfff1d0, 10, 36, 0.48, 0.55, 1.6);
-  headlight.position.set(0, 0.55, spec.length * 0.42);
-  headlight.target.position.set(0, 0.1, spec.length * 0.42 + 14);
-  group.add(headlight);
-  group.add(headlight.target);
-
-  return { group, wheels };
+  const tails = addCarLights(group, spec);
+  return { group, wheels, tails };
 }

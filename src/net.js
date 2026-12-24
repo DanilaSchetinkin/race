@@ -38,7 +38,7 @@ export function inviteUrl(code) {
 }
 
 function emptySession() {
-  return { hostId: null, map: "parking", mode: "once", phase: "lobby" };
+  return { hostId: null, map: "parking", mode: "once", wet: false, phase: "lobby" };
 }
 
 function validSession(next) {
@@ -46,8 +46,9 @@ function validSession(next) {
     next &&
     typeof next === "object" &&
     (next.hostId === null || typeof next.hostId === "string") &&
-    (next.map === "parking" || next.map === "touge") &&
-    (next.mode === "once" || next.mode === "endless") &&
+    (next.map === "parking" || next.map === "touge" || next.map === "wangan") &&
+    (next.mode === "once" || next.mode === "endless" || next.mode === "duel") &&
+    (next.wet === undefined || typeof next.wet === "boolean") &&
     (next.phase === "lobby" || next.phase === "drive")
   );
 }
@@ -71,7 +72,7 @@ function validPose(next) {
     Number.isFinite(next.y) &&
     Number.isFinite(next.z) &&
     Number.isFinite(next.yaw) &&
-    Number.isFinite(next.speed)
+    Number.isFinite(next.speed) && Number.isFinite(next.slip) && (next.steer === undefined || Number.isFinite(next.steer))
   );
 }
 
@@ -208,6 +209,7 @@ export function createNet(handlers = {}) {
       await sessionState.set({
         hostId: selfId,
         map: handlers.getMap?.() || "parking",
+        wet: handlers.getWet?.() ?? false,
         mode: handlers.getMode?.() || "once",
         phase: "lobby",
       });
@@ -277,6 +279,8 @@ export function createNet(handlers = {}) {
       await sessionState.set({
         hostId: selfId,
         map: partial.map ?? current.map,
+        wet: partial.wet ?? current.wet ?? false,
+        start: partial.start ?? current.start ?? 0,
         mode: partial.mode ?? current.mode,
         phase: partial.phase ?? current.phase,
       });

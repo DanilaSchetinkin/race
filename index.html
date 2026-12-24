@@ -20,6 +20,7 @@
         <div class="panel">
           <div class="label">Счёт дрифта</div>
           <div id="score" class="mono big">0</div>
+          <div id="tandem" hidden></div>
           <div id="combo" class="combo">Комбо x1</div>
         </div>
         <div class="panel event-panel">
@@ -39,10 +40,16 @@
             <span id="speed" class="mono big">0</span>
             <span class="unit">км/ч</span>
           </div>
+          <div id="revs"><b id="gear">A1</b> <span id="rpm">950</span> об/мин</div>
+          <div id="tach"><i></i></div>
+          <div id="drive-status"></div>
           <div id="car-name" class="car-name">KAZE</div>
         </div>
       </div>
 
+      <div id="race-info"><b id="clock"></b><span id="tyres"></span><span id="duel"></span></div>
+      <canvas id="radar" width="320" height="240"></canvas>
+      <div id="reward"></div>
       <div class="hud-bottom">
         <div id="drift-meter" class="drift-meter">
           <div class="label">Угол</div>
@@ -51,7 +58,7 @@
           </div>
           <div id="angle" class="mono">0°</div>
         </div>
-        <div class="hint">W газ · S тормоз · A D руль · Пробел ручник · R на этаж · C камера · Esc гараж</div>
+        <div class="hint">W газ · Shift дозировка · S тормоз · A/D руль · F сцепление · Пробел ручник · R возврат · C камера · Q/E передачи · Esc гараж</div>
       </div>
     </div>
 
@@ -61,6 +68,9 @@
         <button class="touch-btn" data-touch="right" type="button">▶</button>
       </div>
       <div class="touch-tools">
+        <button class="touch-btn touch-small" data-touch="down" hidden>−</button>
+        <button class="touch-btn touch-small" data-touch="up" hidden>+</button>
+        <button class="touch-btn touch-small" data-touch="kick" aria-label="Сброс сцепления">F</button>
         <button class="touch-btn touch-small" data-touch="recover" type="button">R</button>
         <button class="touch-btn touch-small" data-touch="camera" type="button">C</button>
         <button class="touch-btn touch-small" data-touch="garage" type="button">Гараж</button>
@@ -110,6 +120,27 @@
         <div id="map-list" class="map-list"></div>
         <div id="mode-list" class="map-list"></div>
         <div id="car-list" class="car-list"></div>
+        <div id="character"></div>
+        <details id="setup">
+          <summary>Настройка машины</summary>
+          <label>Коробка <select id="manual"><option value="auto">Автомат</option><option value="manual">Ручная · Q / E</option></select></label>
+          <div id="sliders"></div>
+          <div class="switches"><label><input id="abs" type="checkbox"> ABS</label><label><input id="tc" type="checkbox"> Антибукс</label><label><input type="checkbox" id="esp"> Стабилизация</label><label><input type="checkbox" id="damage"> Урон</label></div>
+          <button type="button" class="ghost-btn" id="stock">Заводские настройки</button>
+        </details>
+        <label id="weather" hidden>Погода на тогэ <select id="rain"><option value="dry">Сухо</option><option value="wet">Дождь</option></select></label>
+        <details class="tools" id="shop"><summary>Мастерская · <span id="wallet"></span></summary>
+          <p id="ownership"></p><button id="purchase" class="ghost-btn"></button>
+          <div id="engine"></div>
+        </details>
+        <details class="tools"><summary>Рекорды, графика и звук</summary>
+          <p id="best"></p>
+          <label><input id="ghost" type="checkbox" checked> Призрак лучшего круга</label>
+          <label>Графика<select id="quality"><option value="low">Низкая</option><option value="medium">Средняя</option><option value="high" selected>Высокая</option></select></label>
+          <label>Громкость<input id="volume" type="range" min="0" max="100" value="65"></label>
+          <label><input id="map-toggle" type="checkbox" checked> Мини-карта</label>
+          <p>W + S с места — бернаут без антибукса. P — свободная камера в одиночном заезде. V — повтор.</p>
+        </details>
         <div id="car-specs" class="car-specs"></div>
 
         <p id="load-status" class="load-status" hidden></p>
@@ -133,11 +164,13 @@
             <div id="finish-clips" class="mono big">0</div>
           </div>
         </div>
+        <p id="lap-result"></p><button id="watch" class="ghost-btn">Смотреть повтор</button>
         <button id="again-btn" class="start-btn" type="button">Ещё круг</button>
         <button id="garage-btn" class="ghost-btn" type="button">В гараж</button>
       </div>
     </div>
 
+    <div id="viewer" hidden><span id="viewer-label"></span><button id="capture">Снимок PNG</button><button id="resume">Вернуться</button></div>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

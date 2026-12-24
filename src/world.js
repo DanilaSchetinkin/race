@@ -1,3 +1,5 @@
+import { columnContact, reach } from "./contact.js";
+import { bounce } from "./physics.js";
 import * as THREE from "three";
 import {
   COLUMN_SIZE,
@@ -22,120 +24,14 @@ import {
   sampleDriftCurve,
   sampleIsRamp,
 } from "./driftZone.js";
-
-function configureCanvasTexture(texture, repeatX, repeatY, color = true) {
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(repeatX, repeatY);
-  texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  texture.anisotropy = 8;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-function makeCanvas(size = 256) {
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  return canvas;
-}
-
-function makeAsphaltMaps() {
-  const canvas = makeCanvas(512);
-  const rough = makeCanvas(512);
-  const ctx = canvas.getContext("2d");
-  const rctx = rough.getContext("2d");
-  ctx.fillStyle = "#1b1e23";
-  ctx.fillRect(0, 0, 512, 512);
-  rctx.fillStyle = "#5c5c5c";
-  rctx.fillRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 9000; i += 1) {
-    const shade = 28 + Math.floor(Math.random() * 64);
-    ctx.fillStyle = `rgb(${shade},${shade + 1},${shade + 3})`;
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2.4, 1 + Math.random() * 2.4);
-    const grit = 70 + Math.floor(Math.random() * 90);
-    rctx.fillStyle = `rgb(${grit},${grit},${grit})`;
-    rctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
-  }
-
-  ctx.fillStyle = "rgba(12, 13, 16, 0.28)";
-  ctx.fillRect(70, 0, 54, 512);
-  ctx.fillRect(388, 0, 54, 512);
-  rctx.fillStyle = "#3f3f3f";
-  rctx.fillRect(70, 0, 54, 512);
-  rctx.fillRect(388, 0, 54, 512);
-
-  return {
-    map: configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1),
-    roughnessMap: configureCanvasTexture(new THREE.CanvasTexture(rough), 1, 1, false),
-  };
-}
-
-function makeConcreteMaps(base = "#7d848c", joint = "#3f454d") {
-  const canvas = makeCanvas(512);
-  const rough = makeCanvas(512);
-  const ctx = canvas.getContext("2d");
-  const rctx = rough.getContext("2d");
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 512, 512);
-  rctx.fillStyle = "#9a9a9a";
-  rctx.fillRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 7800; i += 1) {
-    const shade = 96 + Math.floor(Math.random() * 58);
-    ctx.fillStyle = `rgba(${shade},${shade + 1},${shade + 3},0.38)`;
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 3, 1 + Math.random() * 3);
-  }
-
-  ctx.strokeStyle = joint;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(5, 5, 502, 502);
-  ctx.beginPath();
-  ctx.moveTo(256, 0);
-  ctx.lineTo(256, 512);
-  ctx.moveTo(0, 256);
-  ctx.lineTo(512, 256);
-  ctx.stroke();
-  rctx.strokeStyle = "#5a5a5a";
-  rctx.lineWidth = 8;
-  rctx.strokeRect(5, 5, 502, 502);
-
-  ctx.fillStyle = "rgba(28, 30, 34, 0.14)";
-  for (let i = 0; i < 14; i += 1) {
-    ctx.beginPath();
-    ctx.ellipse(40 + Math.random() * 432, 40 + Math.random() * 432, 10 + Math.random() * 22, 6 + Math.random() * 10, Math.random(), 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  return {
-    map: configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1),
-    roughnessMap: configureCanvasTexture(new THREE.CanvasTexture(rough), 1, 1, false),
-  };
-}
-
-function makeWallMaps() {
-  const canvas = makeCanvas(512);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#6f767f";
-  ctx.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 64) {
-    ctx.fillStyle = y % 128 === 0 ? "#787f88" : "#686f78";
-    ctx.fillRect(0, y, 512, 58);
-    ctx.fillStyle = "#3f464e";
-    ctx.fillRect(0, y + 58, 512, 6);
-  }
-  ctx.fillStyle = "#4d5560";
-  ctx.fillRect(0, 0, 512, 36);
-  ctx.fillStyle = "rgba(24, 26, 30, 0.22)";
-  ctx.fillRect(0, 430, 512, 82);
-  for (let i = 0; i < 1800; i += 1) {
-    const shade = 90 + Math.floor(Math.random() * 40);
-    ctx.fillStyle = `rgba(${shade},${shade},${shade + 4},0.22)`;
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
-  }
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1);
-}
+import {
+  configureCanvasTexture,
+  makeAsphaltMaps,
+  makeCanvas,
+  makeConcreteMaps,
+  makeWallMaps,
+} from "./materials.js";
+import { addParkingScaleDetails } from "./distantScenery.js";
 
 function makeColumnMaps() {
   const canvas = makeCanvas(512);
@@ -268,9 +164,9 @@ function addRoadMesh(scene, samples, asphaltMaps) {
     new THREE.MeshStandardMaterial({
       map: asphaltMaps.map,
       roughnessMap: asphaltMaps.roughnessMap,
-      color: 0xd0d5dc,
-      roughness: 0.52,
-      metalness: 0.08,
+      color: 0xc5ced8,
+      roughness: 0.58,
+      metalness: 0.06,
     }),
   );
   road.receiveShadow = true;
@@ -484,8 +380,8 @@ function addGarageShell(scene, samples) {
   const concrete = new THREE.MeshStandardMaterial({
     map: slabMaps.map,
     roughnessMap: slabMaps.roughnessMap,
-    color: 0x9aa0a8,
-    roughness: 0.88,
+    color: 0xa8b0b8,
+    roughness: 0.9,
     metalness: 0.04,
   });
   const wallMat = new THREE.MeshStandardMaterial({
@@ -510,7 +406,7 @@ function addGarageShell(scene, samples) {
   const lampMat = new THREE.MeshStandardMaterial({
     color: 0xe8f3ff,
     emissive: 0xd7e8ff,
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 0.92,
     roughness: 0.35,
   });
   const parapetMat = wallMat;
@@ -668,8 +564,9 @@ function addGarageShell(scene, samples) {
 
     for (const x of [-28, 28]) {
       for (const z of [-18, 18]) {
-        const light = new THREE.PointLight(0xdde8ff, 22, 44, 2);
+        const light = new THREE.PointLight(0xdde8ff, 18, 40, 2);
         light.position.set(x, lightY, z);
+        if (x < 0) light.userData.nearOnly = true;
         scene.add(light);
       }
     }
@@ -726,41 +623,6 @@ function makeNearest(samples) {
   };
 }
 
-function bounceAxis(state, nx, nz) {
-  const vn = state.vx * nx + state.vz * nz;
-  if (vn > 0) {
-    state.vx -= nx * vn * 1.15;
-    state.vz -= nz * vn * 1.15;
-  }
-}
-
-function resolveAabb(state, cx, cz, half, radius) {
-  const minX = cx - half - radius;
-  const maxX = cx + half + radius;
-  const minZ = cz - half - radius;
-  const maxZ = cz + half + radius;
-  if (state.x <= minX || state.x >= maxX || state.z <= minZ || state.z >= maxZ) return false;
-
-  const penL = state.x - minX;
-  const penR = maxX - state.x;
-  const penD = state.z - minZ;
-  const penU = maxZ - state.z;
-  const least = Math.min(penL, penR, penD, penU);
-  if (least === penL) {
-    state.x = minX;
-    bounceAxis(state, -1, 0);
-  } else if (least === penR) {
-    state.x = maxX;
-    bounceAxis(state, 1, 0);
-  } else if (least === penD) {
-    state.z = minZ;
-    bounceAxis(state, 0, -1);
-  } else {
-    state.z = maxZ;
-    bounceAxis(state, 0, 1);
-  }
-  return true;
-}
 
 function makeDrive(samples, columns) {
   const nearest = makeNearest(samples);
@@ -787,7 +649,7 @@ function makeDrive(samples, columns) {
       const zMax = Math.max(ramp.z0, ramp.z1) + 1.4;
       if (state.z < zMin || state.z > zMax) continue;
       const expected = rampHeightAt(ramp, state.z);
-      const fromDeparture = Math.abs(y - ramp.y0) < 1.05;
+      const fromDeparture = Math.abs(state.z - ramp.z0) < 3 && Math.abs(y - ramp.y0) < 1.05;
       const nearEnd = Math.abs(state.z - ramp.z1) < 5.2 && Math.abs(y - ramp.y1) < 1.15;
       const onSurface = Math.abs(y - expected) < RAMP_CATCH + 0.35;
       if (fromDeparture || nearEnd || onSurface) return { ramp, expected };
@@ -796,13 +658,12 @@ function makeDrive(samples, columns) {
   }
 
   function constrain(state, input, dt) {
-    const radius = (state.spec?.width || 1.8) * 0.42;
+    const radius = reach(state, 1, 0);
     const floorY = floorHeightFromY(state.y || 0);
     const rampHit = findRamp(state);
     const onRamp = Boolean(rampHit);
 
     let crashed = false;
-    const speed = Math.hypot(state.vx, state.vz);
 
     if (onRamp) {
       state.y = rampHit.expected;
@@ -810,38 +671,33 @@ function makeDrive(samples, columns) {
       const lateral = state.x - rampHit.ramp.x;
       if (Math.abs(lateral) > limit) {
         state.x = rampHit.ramp.x + Math.sign(lateral) * limit;
-        bounceAxis(state, Math.sign(lateral), 0);
-        crashed = speed > 12;
+        crashed = bounce(state, Math.sign(lateral), 0) > 12 || crashed;
       }
-      return { crashed, onRoad: Math.abs(lateral) <= limit, onRamp: true };
+      const { y0, y1, z0, z1 } = rampHit.ramp;
+      const gradeZ = (state.z - z0) * (state.z - z1) < 0 ? (y1 - y0) / (z1 - z0) : 0;
+      return { crashed, onRoad: Math.abs(lateral) <= limit, onRamp: true, gradeZ };
     }
 
     state.y = floorY;
     const maxX = halfW - radius;
-    const maxZ = halfD - radius;
+    const maxZ = halfD - reach(state, 0, 1);
     if (state.x > maxX) {
       state.x = maxX;
-      bounceAxis(state, 1, 0);
-      crashed = speed > 12;
+      crashed = bounce(state, 1, 0) > 12 || crashed;
     } else if (state.x < -maxX) {
       state.x = -maxX;
-      bounceAxis(state, -1, 0);
-      crashed = speed > 12;
+      crashed = bounce(state, -1, 0) > 12 || crashed;
     }
     if (state.z > maxZ) {
       state.z = maxZ;
-      bounceAxis(state, 0, 1);
-      crashed = speed > 12;
+      crashed = bounce(state, 0, 1) > 12 || crashed;
     } else if (state.z < -maxZ) {
       state.z = -maxZ;
-      bounceAxis(state, 0, -1);
-      crashed = speed > 12;
+      crashed = bounce(state, 0, -1) > 12 || crashed;
     }
 
     for (const column of columns) {
-      if (resolveAabb(state, column.x, column.z, column.half, radius)) {
-        crashed = crashed || speed > 10;
-      }
+      crashed = columnContact(state, column) > 10 || crashed;
     }
 
     return { crashed, onRoad: true, onRamp: false };
@@ -854,13 +710,13 @@ export function createWorld(scene) {
   const curve = createDriftCurve();
   const samples = sampleDriftCurve(curve, 520);
   const driftZone = createDriftZone(samples, ROAD_HALF);
-  const asphalt = makeAsphaltMaps();
+  const asphalt = makeAsphaltMaps("parking");
 
-  scene.background = new THREE.Color(0x07090f);
-  scene.fog = new THREE.Fog(0x0a0d14, 62, 250);
+  scene.background = new THREE.Color(0x06080e);
+  scene.fog = new THREE.Fog(0x0b1018, 46, 230);
 
-  scene.add(new THREE.HemisphereLight(0xb7c4e0, 0x1a1c22, 0.95));
-  const moon = new THREE.DirectionalLight(0xc5d0ea, 0.42);
+  scene.add(new THREE.HemisphereLight(0xb7c4e0, 0x1c2028, 1.12));
+  const moon = new THREE.DirectionalLight(0xc5d0ea, 0.56);
   moon.position.set(-28, 48, 16);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
@@ -874,7 +730,7 @@ export function createWorld(scene) {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(280, 280),
-    new THREE.MeshStandardMaterial({ color: 0x0b0e14, roughness: 0.95, metalness: 0.05 }),
+    new THREE.MeshStandardMaterial({ color: 0x10141c, roughness: 0.95, metalness: 0.05 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.36;
@@ -887,13 +743,14 @@ export function createWorld(scene) {
   addCurbsAndBarriers(scene, samples);
   addRampMarkings(scene, samples);
   addGarageAccents(scene);
+  addParkingScaleDetails(scene, FLOOR_COUNT, FLOOR_H, GARAGE_W, GARAGE_D);
   addCones(scene, driftZone.clipMarkers);
   const drive = makeDrive(samples, columns);
 
   const start = findSpawnSample(samples);
   const startLine = new THREE.Mesh(
     new THREE.PlaneGeometry(ROAD_HALF * 2, 1.05),
-    new THREE.MeshBasicMaterial({ color: 0xf4f1e8 }),
+    new THREE.MeshStandardMaterial({ color: 0xe4e0d4, roughness: 0.55, emissive: 0x2a2618, emissiveIntensity: 0.12 }),
   );
   startLine.rotation.x = -Math.PI / 2;
   startLine.position.set(start.point.x, start.point.y + 0.06, start.point.z);

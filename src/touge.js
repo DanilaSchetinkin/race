@@ -1,4 +1,14 @@
+import { reach } from "./contact.js";
+import { bounce } from "./physics.js";
 import * as THREE from "three";
+import {
+  configureCanvasTexture,
+  makeAsphaltMaps,
+  makeCanvas,
+  makeRockMaps,
+  makeTougeGroundMaps,
+} from "./materials.js";
+import { addTougeDistantScenery } from "./distantScenery.js";
 
 export const TOUGE_ROAD_HALF = 6.2;
 export const TOUGE_SAMPLE_COUNT = 320;
@@ -9,98 +19,6 @@ const START_Z = -50;
 const START_Y = 0.3;
 const CORNER_R = 20;
 const HAIRPIN_R = 16;
-
-function configureCanvasTexture(texture, repeatX, repeatY, color = true) {
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(repeatX, repeatY);
-  texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  texture.anisotropy = 8;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-function makeCanvas(size = 256) {
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  return canvas;
-}
-
-function makeAsphaltMaps() {
-  const canvas = makeCanvas(512);
-  const rough = makeCanvas(512);
-  const ctx = canvas.getContext("2d");
-  const rctx = rough.getContext("2d");
-  ctx.fillStyle = "#2a3038";
-  ctx.fillRect(0, 0, 512, 512);
-  rctx.fillStyle = "#5a5a5a";
-  rctx.fillRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 8200; i += 1) {
-    const shade = 24 + Math.floor(Math.random() * 58);
-    ctx.fillStyle = `rgb(${shade},${shade + 1},${shade + 3})`;
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2.2, 1 + Math.random() * 2.2);
-    const grit = 68 + Math.floor(Math.random() * 80);
-    rctx.fillStyle = `rgb(${grit},${grit},${grit})`;
-    rctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
-  }
-
-  ctx.strokeStyle = "rgba(214, 196, 132, 0.46)";
-  ctx.lineWidth = 7;
-  ctx.setLineDash([34, 24]);
-  ctx.beginPath();
-  ctx.moveTo(256, 0);
-  ctx.lineTo(256, 512);
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(226, 226, 220, 0.28)";
-  ctx.lineWidth = 6;
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.moveTo(28, 0);
-  ctx.lineTo(28, 512);
-  ctx.moveTo(484, 0);
-  ctx.lineTo(484, 512);
-  ctx.stroke();
-
-  return {
-    map: configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1),
-    roughnessMap: configureCanvasTexture(new THREE.CanvasTexture(rough), 1, 1, false),
-  };
-}
-
-function makeGroundMaps() {
-  const canvas = makeCanvas(512);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#1a2118";
-  ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 6400; i += 1) {
-    const g = 22 + Math.floor(Math.random() * 28);
-    ctx.fillStyle = `rgb(${g - 4},${g + 6},${g - 6})`;
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 3, 2 + Math.random() * 3);
-  }
-  ctx.fillStyle = "rgba(48, 42, 32, 0.22)";
-  for (let i = 0; i < 18; i += 1) {
-    ctx.beginPath();
-    ctx.ellipse(Math.random() * 512, Math.random() * 512, 18 + Math.random() * 30, 10 + Math.random() * 16, Math.random(), 0, Math.PI * 2);
-    ctx.fill();
-  }
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 18, 18);
-}
-
-function makeRockMaps() {
-  const canvas = makeCanvas(256);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#3a3d42";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1800; i += 1) {
-    const shade = 48 + Math.floor(Math.random() * 36);
-    ctx.fillStyle = `rgb(${shade},${shade + 1},${shade + 3})`;
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-  }
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 3, 2);
-}
 
 function makeRailMaps() {
   const canvas = makeCanvas(256);
@@ -356,11 +274,12 @@ function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
     new THREE.MeshStandardMaterial({
       map: asphaltMaps.map,
       roughnessMap: asphaltMaps.roughnessMap,
-      color: 0xf2f5f8,
-      roughness: 0.4,
-      metalness: 0.1,
+      color: 0xd5dde6,
+      roughness: 0.46,
+      metalness: 0.08,
     }),
   );
+  road.name = "touge-asphalt";
   road.receiveShadow = true;
   scene.add(road);
 }
@@ -526,9 +445,9 @@ function addHillside(scene, samples, roadHalf) {
   const hillside = new THREE.Mesh(
     geo,
     new THREE.MeshStandardMaterial({
-      map: makeGroundMaps(),
-      color: 0xc5cdb8,
-      roughness: 0.94,
+      map: makeTougeGroundMaps(),
+      color: 0xb7c4a8,
+      roughness: 0.96,
       metalness: 0.02,
     }),
   );
@@ -537,8 +456,8 @@ function addHillside(scene, samples, roadHalf) {
 
   const rockMat = new THREE.MeshStandardMaterial({
     map: makeRockMaps(),
-    color: 0x9aa0a6,
-    roughness: 0.9,
+    color: 0xb4bac0,
+    roughness: 0.88,
     metalness: 0.04,
   });
   const wallGeo = new THREE.BoxGeometry(1.1, 2.4, 1);
@@ -569,8 +488,8 @@ function addHillside(scene, samples, roadHalf) {
 function addTrees(scene, samples, roadHalf) {
   const trunkGeo = new THREE.CylinderGeometry(0.16, 0.22, 1.6, 6);
   const crownGeo = new THREE.ConeGeometry(1.15, 3.1, 7);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x2a2118, roughness: 0.9 });
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0x1b2a1c, roughness: 0.86 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3a2c20, roughness: 0.9 });
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0x2c4a34, roughness: 0.86 });
   const spots = [];
 
   for (let i = 0; i < samples.length; i += 7) {
@@ -613,14 +532,25 @@ function addRoadsideLamps(scene, samples, roadHalf) {
   const lampMat = new THREE.MeshStandardMaterial({
     color: 0xffe6bf,
     emissive: 0xffd7a1,
-    emissiveIntensity: 1.45,
+    emissiveIntensity: 1.15,
     roughness: 0.32,
   });
 
-  let placed = 0;
-  for (let i = 8; i < samples.length && placed < 9; i += 34) {
-    const s = samples[i];
-    const side = placed % 2 === 0 ? 1 : -1;
+  const sites = [];
+  for (let i = 8; i < samples.length; i += 18) {
+    const a = samples[i];
+    const b = samples[(i + 10) % samples.length];
+    let turn = Math.atan2(b.tangent.x, b.tangent.z) - Math.atan2(a.tangent.x, a.tangent.z);
+    while (turn > Math.PI) turn -= Math.PI * 2;
+    while (turn < -Math.PI) turn += Math.PI * 2;
+    const corner = Math.abs(turn) > 0.28;
+    if (!corner && i % 36 !== 8) continue;
+    sites.push({ sample: a, corner, inner: turn > 0 ? -1 : 1 });
+  }
+
+  sites.slice(0, 12).forEach((site, placed) => {
+    const s = site.sample;
+    const side = site.corner ? site.inner : placed % 2 === 0 ? 1 : -1;
     const pos = s.point.clone().addScaledVector(s.normal, side * (roadHalf + 1.7));
     const pole = new THREE.Mesh(poleGeo, poleMat);
     pole.position.set(pos.x, s.point.y + 2.2, pos.z);
@@ -631,13 +561,13 @@ function addRoadsideLamps(scene, samples, roadHalf) {
     head.position.set(pos.x, s.point.y + 4.35, pos.z);
     scene.add(head);
 
-    if (placed % 2 === 0) {
-      const light = new THREE.PointLight(0xffe2b8, 26, 36, 2);
+    if (site.corner || placed % 2 === 0) {
+      const light = new THREE.PointLight(0xffe2b8, site.corner ? 22 : 16, 32, 2);
       light.position.set(pos.x, s.point.y + 4.2, pos.z);
+      if (!site.corner) light.userData.nearOnly = true;
       scene.add(light);
     }
-    placed += 1;
-  }
+  });
 }
 
 function addRoadsideReflectors(scene, samples, roadHalf) {
@@ -725,13 +655,6 @@ function makeNearest(samples) {
   };
 }
 
-function bounceNormal(state, nx, nz) {
-  const vn = state.vx * nx + state.vz * nz;
-  if (vn > 0) {
-    state.vx -= nx * vn * 1.15;
-    state.vz -= nz * vn * 1.15;
-  }
-}
 
 function makeDrive(samples, roadHalf) {
   const nearest = makeNearest(samples);
@@ -747,35 +670,76 @@ function makeDrive(samples, roadHalf) {
   }
 
   function constrain(state) {
-    const radius = (state.spec?.width || 1.8) * 0.42;
     const hit = nearest(state.x, state.z, state.y || 0);
+    const { normal, tangent } = hit.sample;
+    const radius = reach(state, normal.x, normal.z);
+    const a = samples[hit.index].point;
+    const b = samples[(hit.index + 1) % samples.length].point;
+    const grade = (b.y - a.y) / Math.max(0.01, Math.hypot(b.x - a.x, b.z - a.z));
     state.y = hit.sample.point.y;
     const limit = roadHalf - radius;
     const lateral = hit.lateral;
-    const speed = Math.hypot(state.vx, state.vz);
+    state.edge = lateral;
+    state.edgeLimit = roadHalf - .6;
+    state.edgeX = normal.x;
+    state.edgeZ = normal.z;
     let crashed = false;
 
     if (Math.abs(lateral) > limit) {
       const sign = Math.sign(lateral) || 1;
       state.x = hit.sample.point.x + hit.sample.normal.x * sign * limit;
       state.z = hit.sample.point.z + hit.sample.normal.z * sign * limit;
-      bounceNormal(state, hit.sample.normal.x * sign, hit.sample.normal.z * sign);
-      crashed = speed > 12;
+      crashed = bounce(state, hit.sample.normal.x * sign, hit.sample.normal.z * sign) > 12 || crashed;
     }
 
     return {
       crashed,
       onRoad: Math.abs(lateral) <= limit,
       onRamp: false,
+      gradeX: tangent.x * grade,
+      gradeZ: tangent.z * grade,
     };
   }
 
   return { nearest, constrain, recover };
 }
 
+function addWetSheen(scene, samples, roadHalf) {
+  const geo = new THREE.PlaneGeometry(roadHalf * 0.72, 8.4);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x8ea4b8,
+    transparent: true,
+    opacity: 0.028,
+    depthWrite: false,
+  });
+  const spots = [];
+  for (let i = 0; i < samples.length; i += 9) {
+    const s = samples[i];
+    spots.push({
+      x: s.point.x,
+      y: s.point.y + 0.055,
+      z: s.point.z,
+      yaw: Math.atan2(s.tangent.x, s.tangent.z),
+    });
+  }
+  const sheen = new THREE.InstancedMesh(geo, mat, spots.length);
+  const dummy = new THREE.Object3D();
+  spots.forEach((spot, index) => {
+    dummy.position.set(spot.x, spot.y, spot.z);
+    dummy.rotation.y = spot.yaw;
+    dummy.updateMatrix();
+    sheen.setMatrixAt(index, dummy.matrix);
+  });
+  sheen.instanceMatrix.needsUpdate = true;
+  sheen.name = "touge-wet-sheen";
+  sheen.visible = false;
+  scene.add(sheen);
+}
+
 function addNightLights(scene, samples) {
-  scene.add(new THREE.HemisphereLight(0xc5d2ea, 0x242830, 1.18));
-  const moon = new THREE.DirectionalLight(0xd5def0, 0.68);
+  scene.add(new THREE.HemisphereLight(0xc5d2ea, 0x243028, 1.08));
+  const moon = new THREE.DirectionalLight(0xd5def0, 0.62);
   moon.position.set(-36, 54, 22);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
@@ -796,16 +760,16 @@ export function createTougeWorld(scene) {
   const samples = sampleTougeCurve(curve, TOUGE_SAMPLE_COUNT);
   const roadHalf = TOUGE_ROAD_HALF;
   const driftZone = createTougeZone(samples, roadHalf);
-  const asphalt = makeAsphaltMaps();
+  const asphalt = makeAsphaltMaps("touge");
 
-  scene.background = new THREE.Color(0x07090f);
-  scene.fog = new THREE.Fog(0x10141c, 110, 380);
+  scene.background = new THREE.Color(0x05070d);
+  scene.fog = new THREE.Fog(0x0c121a, 88, 350);
 
   addNightLights(scene, samples);
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(420, 420),
-    new THREE.MeshStandardMaterial({ color: 0x0b0e14, roughness: 0.96, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({ color: 0x121810, roughness: 0.96, metalness: 0.04 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(-50, -8.5, -96);
@@ -819,13 +783,15 @@ export function createTougeWorld(scene) {
   addTrees(scene, samples, roadHalf);
   addRoadsideLamps(scene, samples, roadHalf);
   addRoadsideReflectors(scene, samples, roadHalf);
+  addWetSheen(scene, samples, roadHalf);
+  addTougeDistantScenery(scene, samples);
   addCones(scene, driftZone.clipMarkers);
 
   const drive = makeDrive(samples, roadHalf);
   const start = findSpawnSample(samples);
   const startLine = new THREE.Mesh(
     new THREE.PlaneGeometry(roadHalf * 2, 1.05),
-    new THREE.MeshBasicMaterial({ color: 0xf4f1e8 }),
+    new THREE.MeshStandardMaterial({ color: 0xe4e0d4, roughness: 0.55, emissive: 0x2a2618, emissiveIntensity: 0.12 }),
   );
   startLine.rotation.x = -Math.PI / 2;
   startLine.position.set(start.point.x, start.point.y + 0.06, start.point.z);

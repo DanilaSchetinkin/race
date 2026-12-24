@@ -114,8 +114,9 @@ export function createRemoteFleet(scene, buildMesh, waitReady) {
   function setPose(id, pose) {
     const remote = remotes.get(id) || ensure(id, {});
     remote.target = pose;
+    remote.received = performance.now();
     if (!remote.pose.ready) {
-      remote.pose = { ...pose, ready: true };
+      remote.pose = { ...pose, spec: CARS.find(item => item.id === remote.carId), ready: true };
     }
   }
 
@@ -142,6 +143,14 @@ export function createRemoteFleet(scene, buildMesh, waitReady) {
       pose.z += (target.z - pose.z) * blend;
       pose.yaw = lerpAngle(pose.yaw, target.yaw, blend);
       pose.speed = target.speed || 0;
+      for (const key of ["roll", "pitch", "wheelAngle", "roadPitch", "roadRoll", "rearSpin"]) {
+        const value = Number.isFinite(target[key]) ? Math.max(-1.1, Math.min(1.1, target[key])) : 0;
+        pose[key] = (pose[key] || 0) * (1 - blend) + value * blend;
+      }
+      pose.damage = Number.isFinite(target.damage) ? Math.min(1, Math.max(0, target.damage)) : 0;
+      pose.burnout = !!target.burnout;
+      pose.reverse = target.reverse === true;
+      pose.rearLocked = target.rearLocked === true;
       pose.slip = target.slip || 0;
       pose.steerVisual = target.steer || 0;
       pose.spec = CARS.find((item) => item.id === remote.carId) || CARS[2];

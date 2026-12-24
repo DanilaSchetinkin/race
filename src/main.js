@@ -6,6 +6,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { CARS } from "./cars.js";
 import { createWorld } from "./world.js";
 import { createTougeWorld } from "./touge.js";
+import { createWanganWorld } from "./wangan.js";
 import { FLOOR_COUNT, FLOOR_H, GARAGE_D, GARAGE_W, floorHeightFromY } from "./driftZone.js";
 import {
   createVehicleMesh,
@@ -72,9 +73,10 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 520);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 2000);
 camera.position.set(0, 8, 18);
 
 const composer = new EffectComposer(renderer);
@@ -104,9 +106,20 @@ const MAPS = [
     finish: "серпантин закрыт.",
     create: createTougeWorld,
   },
+  {
+    id: "wangan",
+    name: "Магистраль и Порт",
+    blurb: "Скоростные эстакады хайвея и лабиринты портового терминала.",
+    lead: "Машина на старте порта. Выберите купе и выйдите на скоростной круг.",
+    start: "Выехать на магистраль",
+    event: "Круг по магистрали",
+    finish: "магистраль закрыта.",
+    create: createWanganWorld,
+  },
 ];
 
 const MODES = [
+  { id: "duel", name: "Тандем · 2 × 45 с", blurb: "Смена ведущего после первого раунда.", infinite: true },
   {
     id: "once",
     name: "Один круг",
@@ -122,10 +135,30 @@ const MODES = [
 ];
 
 const fx = createFx(scene);
+import { carContact } from "./contact.js";
+import { readPad } from "./controls.js";
+import { createChain } from "./scoring.js";
+import { shift, tandemQuality } from "./drivetrain.js";
+import { showSetup, setup, wet, setWeather, onWeather, dashboard } from "./setup.js";
+import { createRain } from "./rain.js";
+
+import { createPaddock } from "./paddock.js";
+import { applyMapLook, applyRendererQuality, getQuality, rainEnabled } from "./renderSettings.js";
 const audio = createAudio();
+const garageTools = createPaddock(scene, camera, renderer, composer, bloom, audio);
+let duelStart = 0;
+const duelLabel = document.getElementById("duel");
+const isDuel = () => selectedMode.id === "duel" && net?.active;
+const updateRain = createRain(scene);
+const raining = () => selectedMap.id === "touge" && wet();
+const rainVisible = () => rainEnabled(raining());
+onWeather(enabled => {
+  garageTools.show(selected, world, raining());
+  if (net?.host) net.setSession({ wet: enabled });
+});
 
 let selectedMap = MAPS[0];
-let selectedMode = MODES[0];
+let selectedMode = MODES[1];
 let partyMode = "solo";
 let world = selectedMap.create(scene);
 let lapEvent = createLapEvent(world, { infinite: selectedMode.infinite });
@@ -182,7 +215,8 @@ function guestLocked() {
 }
 
 const keys = new Set();
-const touch = { left: false, right: false, gas: false, brake: false, handbrake: false };
+let lastPadShift = 0;
+const touch = { kick: false, left: false, right: false, gas: false, brake: false, handbrake: false };
 const input = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 function wantsTouchPad() {
   return window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0 || window.innerWidth <= 720;
@@ -191,9 +225,8 @@ let playing = false;
 let finished = false;
 let cameraMode = 0;
 let score = 0;
-let combo = 1;
-let driftHold = 0;
-let linking = 0;
+const chain = createChain();
+const reward = document.querySelector("#reward");
 let lastTime = performance.now();
 
 function renderParty() {
@@ -213,30 +246,36 @@ function renderParty() {
     partyStatusEl.textContent = "Создайте комнату или введите код друга.";
   }
   const roster = net?.roster?.() || [];
-  partyRosterEl.innerHTML = roster
-    .map((player) => {
+  partyRosterEl.replaceChildren(...roster.map((player) => {
       const car = CARS.find((item) => item.id === player.car);
       const role = player.host ? "хост" : "друг";
       const you = player.self ? " · вы" : "";
-      return `<div>${player.name}${you} · ${role} · ${car?.name || player.car} · ${Math.floor(player.score || 0)}</div>`;
-    })
-    .join("");
+      const row = document.createElement("div");
+      row.textContent = `${player.name}${you} · ${role} · ${car?.name || player.car} · ${Math.floor(player.score || 0)}`;
+      return row;
+    }));
   partyHud.classList.toggle("hidden", !inRoom);
   partyHudCode.textContent = inRoom ? net.code : "----";
-  partyHudRoster.textContent = roster.length > 1 ? `В комнате ${roster.length}` : "Ждём друга";
+  partyHudRoster.textContent = roster.length > 1 ? `В комнате ${roster.length} · Тандем до 14 м` : "Ждём друга";
 }
 
 function renderGarage() {
+  if (!net?.active && selectedMode.id === "duel") {
+    selectedMode = MODES[1];
+    rebuildLapEvent();
+  }
+  if (!playing) garageTools.show(selected, world, raining());
+  showSetup(selected.id, selectedMap.id === "touge", guestLocked());
   renderParty();
   mapList.innerHTML = MAPS.map(
     (map) => `
-      <button class="map-option${map.id === selectedMap.id ? " active" : ""}" data-map="${map.id}" type="button"${guestLocked() ? " disabled" : ""}>
+      <button class="map-option map-${map.id}${map.id === selectedMap.id ? " active" : ""}" data-map="${map.id}" type="button"${guestLocked() ? " disabled" : ""}>
         <strong>${map.name}</strong>
         <span>${map.blurb}</span>
       </button>
     `,
   ).join("");
-  modeList.innerHTML = MODES.map(
+  modeList.innerHTML = MODES.filter(m => m.id !== "duel" || net?.active).map(
     (mode) => `
       <button class="map-option${mode.id === selectedMode.id ? " active" : ""}" data-mode="${mode.id}" type="button"${guestLocked() ? " disabled" : ""}>
         <strong>${mode.name}</strong>
@@ -252,7 +291,11 @@ function renderGarage() {
   else if (net?.active) startBtn.textContent = selectedMode.infinite ? "Выехать вместе без финиша" : "Выехать вместе";
   else startBtn.textContent = selectedMode.infinite ? "Выехать без финиша" : selectedMap.start;
   startBtn.disabled = !meshIsReady() || (guestLocked() && net.session().phase !== "drive");
-  eventLabel.textContent = selectedMode.infinite ? "Бесконечные круги" : selectedMap.event;
+  if (isDuel() && net.host) {
+    startBtn.disabled ||= net.roster().length !== 2;
+    startBtn.textContent = net.roster().length === 2 ? "Начать тандем" : "Для тандема нужны двое";
+  }
+  eventLabel.textContent = isDuel() ? "Тандем" : selectedMode.infinite ? "Бесконечные круги" : selectedMap.event;
   carList.innerHTML = CARS.map(
     (car) => `
       <button class="car-option${car.id === selected.id ? " active" : ""}" data-id="${car.id}" type="button">
@@ -262,10 +305,12 @@ function renderGarage() {
       </button>
     `,
   ).join("");
+  const drive = selected.drive;
+  document.querySelector("#character").textContent = drive.engine + ". " + drive.tip;
   carSpecs.innerHTML = `
-    <div><span class="label">Мощность</span><strong>${selected.power}</strong></div>
-    <div><span class="label">Сцепление</span><strong>${selected.grip.toFixed(1)}</strong></div>
-    <div><span class="label">Ход</span><strong>${Math.round(selected.maxSpeed * 3.6)}</strong></div>
+    <div><span class="label">Привод</span><strong>${drive.layout}</strong></div>
+    <div><span class="label">Масса, кг</span><strong>${drive.mass}</strong></div>
+    <div><span class="label">Отсечка</span><strong>${drive.redline}</strong></div>
   `;
 }
 
@@ -302,6 +347,7 @@ function setMap(map) {
   selectedMap = map;
   clearWorldScene();
   world = selectedMap.create(scene);
+  applyMapLook(scene, renderer, bloom, selectedMap.id);
   rebuildLapEvent();
   resetVehicle(state, currentSpawn());
   syncVehicleMesh(mesh, state, 0);
@@ -358,7 +404,15 @@ function hideFinish() {
   finishEl.classList.add("hidden");
 }
 
+function frameGarage() {
+  const width = window.innerWidth, height = window.innerHeight;
+  const panel = garage.querySelector(".garage-card").getBoundingClientRect();
+  if (width - panel.right > 290) camera.setViewOffset(width, height, -panel.right / 2, 0, width, height);
+  else camera.clearViewOffset();
+}
+
 function showGarage() {
+  garageTools.leave();
   playing = false;
   cameraMode = 0;
   hideFinish();
@@ -367,6 +421,7 @@ function showGarage() {
   syncVehicleMesh(mesh, state, 0);
   lapEvent.reset();
   garage.classList.remove("hidden");
+  frameGarage();
   hud.classList.add("hidden");
   touchEl.classList.add("hidden");
   if (net?.active) net.setProfile({ playing: false, score });
@@ -380,7 +435,7 @@ function syncTouchPad() {
 }
 
 function cameraCeiling(y) {
-  if (world.kind === "touge") return (y || 0) + 8;
+  if (world.kind === "touge" || world.kind === "wangan") return (y || 0) + 8;
   const floorY = floorHeightFromY(y);
   const onRamp = Math.abs((y || 0) - floorY) > 0.3;
   if (onRamp) return (y || 0) + 4.6;
@@ -399,8 +454,12 @@ function cameraHitsColumn(x, z) {
 }
 
 function clampCameraPoint(point) {
-  if (world.kind === "touge") {
-    point.y = Math.min(point.y, cameraCeiling(state.y || 0));
+  if (world.kind === "touge" || world.kind === "wangan") {
+    const hit = world.nearest(point.x, point.z, state.y);
+    const edge = Math.sign(hit.lateral) * Math.max(0, Math.abs(hit.lateral) - world.roadHalf + .35);
+    point.x -= edge * hit.sample.normal.x;
+    point.z -= edge * hit.sample.normal.z;
+    point.y = Math.max(hit.sample.point.y + .8, Math.min(point.y, cameraCeiling(state.y || 0)));
     return point;
   }
   const halfW = GARAGE_W * 0.5 - 0.7;
@@ -427,30 +486,51 @@ function cameraRig() {
   return compact ? { back: 5.4, height: 2.05, lookAhead: 9 } : { back: 8.4, height: 3.3, lookAhead: 8 };
 }
 
+let cameraSlip = 0;
+let cameraShake = 0;
+let lastDamage = 0;
+function lookYaw() {
+  if (state.speed > 5 && state.vx != null && state.vz != null) {
+    return Math.atan2(state.vx, state.vz);
+  }
+  return cameraFollowYaw();
+}
 function snapCamera() {
+  cameraSlip = state.slip;
+  cameraShake = 0;
+  lastDamage = state.damage || 0;
+  camera.fov = 62;
+  camera.updateProjectionMatrix();
   const rig = cameraRig();
   const followYaw = cameraFollowYaw();
   const target = clampCameraPoint(
     new THREE.Vector3(
       state.x - Math.sin(followYaw) * rig.back,
-      (state.y || 0) + rig.height,
+      (state.y || 0) + rig.height + Math.max(-1.3, Math.tan(state.roadPitch) * rig.back),
       state.z - Math.cos(followYaw) * rig.back,
     ),
   );
   camera.position.copy(target);
   camera.lookAt(
     state.x + Math.sin(followYaw) * rig.lookAhead,
-    (state.y || 0) + 1.1,
+    (state.y || 0) + 1.1 - Math.tan(state.roadPitch) * rig.lookAhead * 0.62,
     state.z + Math.cos(followYaw) * rig.lookAhead,
   );
+}
+
+function recoverVehicle() {
+  const { wheels, damage, dent } = state;
+  resetVehicle(state, world.recover(state));
+  state.damage = damage;
+  state.dent = dent;
+  state.wheels = wheels.map(w => ({ ...w, omega: 0, slip: 0, travel: 0, velocity: 0 }));
 }
 
 function resetRun() {
   resetVehicle(state, currentSpawn());
   score = 0;
-  combo = 1;
-  driftHold = 0;
-  linking = 0;
+  chain.reset();
+  reward.textContent = "";
   lapEvent.reset();
   hideFinish();
   eventProgressEl.textContent = "0%";
@@ -462,27 +542,37 @@ function startDrive() {
   if (!meshIsReady()) return;
   if (guestLocked() && net.session().phase !== "drive") return;
   resetRun();
+  garageTools.show(selected, world, raining());
+  garageTools.begin(mesh, Boolean(net?.active));
+  duelLabel.textContent = "";
+  duelStart = net?.host ? Date.now() : net?.session().start || Date.now();
   playing = true;
   garage.classList.add("hidden");
+  camera.clearViewOffset();
   hud.classList.remove("hidden");
   syncTouchPad();
   snapCamera();
   audio.start();
   if (net?.active) net.setProfile({ playing: true, score: 0, car: selected.id });
-  if (net?.host) net.setSession({ phase: "drive", map: selectedMap.id, mode: selectedMode.id });
+  if (net?.host) net.setSession({ phase: "drive", start: duelStart, wet: wet(), map: selectedMap.id, mode: selectedMode.id });
   renderParty();
 }
 
 function showFinish(eventState) {
   finished = true;
+  audio.stop();
+  document.getElementById("watch").hidden = !!net?.active;
+  againBtn.hidden = !!net?.active;
+  if (net?.active) net.setProfile({ score, playing: false });
   finishScoreEl.textContent = Math.floor(score).toLocaleString("ru-RU");
   finishClipsEl.textContent = String(eventState.clips);
-  finishLeadEl.textContent = `${selected.name}: ${selectedMap.finish}`;
+  finishLeadEl.textContent = isDuel() ? "Тандем завершён" : `${selected.name}: ${selectedMap.finish}`;
   finishEl.classList.remove("hidden");
   touchEl.classList.add("hidden");
 }
 
 function readInput() {
+  input.kick = false;
   if (finished) {
     input.steer = 0;
     input.throttle = 0;
@@ -492,33 +582,44 @@ function readInput() {
   }
   const left = keys.has("KeyA") || keys.has("ArrowLeft") || touch.left;
   const right = keys.has("KeyD") || keys.has("ArrowRight") || touch.right;
-  input.steer = (left ? 1 : 0) + (right ? -1 : 0);
-  input.throttle = keys.has("KeyW") || keys.has("ArrowUp") || touch.gas ? 1 : 0;
-  input.brake = keys.has("KeyS") || keys.has("ArrowDown") || touch.brake ? 1 : 0;
-  input.handbrake = keys.has("Space") || touch.handbrake;
-}
-
-function wrapAngle(a) {
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
+  const pad = playing && document.hasFocus() && navigator.getGamepads ?
+    readPad(Array.from(navigator.getGamepads()).find(p => p?.mapping === "standard")) : null;
+  const partial = keys.has("ShiftLeft") || keys.has("ShiftRight");
+  const gas = keys.has("KeyW") || keys.has("ArrowUp") || touch.gas;
+  const stop = keys.has("KeyS") || keys.has("ArrowDown") || touch.brake;
+  input.steer = left || right ? Number(left) - Number(right) : pad?.steer || 0;
+  input.throttle = gas ? (partial ? selected.drive.arcThrottle : 1) : pad?.throttle || 0;
+  input.brake = stop ? (partial ? 0.4 : 1) : pad?.brake || 0;
+  input.handbrake = keys.has("Space") || touch.handbrake || pad?.handbrake;
+  input.kick = keys.has("KeyF") || touch.kick || pad?.kick;
+  if (pad?.shift && pad.shift !== lastPadShift && setup().manual) shift(state, pad.shift);
+  lastPadShift = pad?.shift || 0;
 }
 
 function cameraFollowYaw() {
-  const velYaw = state.speed > 2 ? Math.atan2(state.vx, state.vz) : state.yaw;
-  const slip = Math.abs(state.slip);
+  const slip = Math.abs(cameraSlip);
   const driftBlend = playing ? Math.max(0, Math.min(1, slip / 0.5)) : 0;
   const blend = 0.22 + driftBlend * 0.52;
-  return state.yaw + wrapAngle(velYaw - state.yaw) * blend;
+  return state.yaw - cameraSlip * blend + Math.min(1, state.speed / 20) * state.yawRate * 0.045;
 }
 
 function updateCamera(dt) {
+  cameraSlip += (state.slip - cameraSlip) * (1 - Math.exp(-9 * dt));
   const rig = cameraRig();
-  const followYaw = cameraFollowYaw();
+  const drift = Math.min(1, Math.abs(cameraSlip) / 0.8);
+  const pace = Math.min(1, state.speed / 40);
+  const corner = Math.min(1, Math.abs(state.yawRate || 0) / 1.35);
+  if (cameraMode !== 2) {
+    rig.back += 0.85 * drift + pace * 0.6;
+    rig.height += 0.32 * drift;
+    rig.lookAhead += pace * (world.kind === "wangan" ? 5.2 : 3);
+    rig.lookAhead *= 1 - corner * 0.42;
+  }
+  const followYaw = lookYaw();
   const target = clampCameraPoint(
     new THREE.Vector3(
       state.x - Math.sin(followYaw) * rig.back,
-      (state.y || 0) + rig.height,
+      (state.y || 0) + rig.height + Math.max(-1.3, Math.tan(state.roadPitch) * rig.back),
       state.z - Math.cos(followYaw) * rig.back,
     ),
   );
@@ -528,47 +629,74 @@ function updateCamera(dt) {
   camera.position.y += (target.y - camera.position.y) * (cameraMode === 2 ? 1 : 1 - Math.exp(-10 * dt));
   camera.position.y = Math.min(camera.position.y, cameraCeiling(state.y || 0));
   clampCameraPoint(camera.position);
+  // Walk the line of sight, not just the camera endpoint.
+  if (world.kind === "parking") {
+    const dx = camera.position.x - state.x, dz = camera.position.z - state.z;
+    const distance = Math.hypot(dx, dz);
+    for (let r = .6; r < distance; r += .32) {
+      const t = r / distance;
+      if (cameraHitsColumn(state.x + dx * t, state.z + dz * t)) {
+        const safe = Math.max(0, r - .35) / distance;
+        camera.position.x = state.x + dx * safe;
+        camera.position.z = state.z + dz * safe;
+        break;
+      }
+    }
+  }
   const look = new THREE.Vector3(
     state.x + Math.sin(followYaw) * rig.lookAhead,
-    (state.y || 0) + 1.1,
+    (state.y || 0) + 1.1 - Math.tan(state.roadPitch) * rig.lookAhead * 0.62,
     state.z + Math.cos(followYaw) * rig.lookAhead,
   );
+  if (world.kind !== "parking") {
+    const hit = world.nearest(look.x, look.z, state.y);
+    if (Math.abs(hit.lateral) > world.roadHalf * 1.15) {
+      look.x = hit.sample.point.x + hit.sample.normal.x * Math.sign(hit.lateral) * world.roadHalf * 0.35;
+      look.z = hit.sample.point.z + hit.sample.normal.z * Math.sign(hit.lateral) * world.roadHalf * 0.35;
+      look.y = hit.sample.point.y + 1.1;
+    }
+  }
+  if ((state.damage || 0) > lastDamage + 0.012) cameraShake = Math.min(0.16, cameraShake + 0.07);
+  lastDamage = state.damage || 0;
+  cameraShake *= Math.exp(-9 * dt);
+  camera.position.x += Math.sin(performance.now() * 0.041) * cameraShake;
+  camera.position.y += Math.cos(performance.now() * 0.037) * cameraShake * 0.45;
   camera.lookAt(look);
-  const targetFov = 62 + Math.min(state.speed, 50) * 0.18;
+  const roll = THREE.MathUtils.clamp((state.roll || 0) * 0.35 + (state.yawRate || 0) * 0.015, -0.05, 0.05);
+  camera.rotateZ(roll);
+  const kick = getQuality().fovKick ? 5 * pace : 0;
+  const targetFov = 62 + kick;
   camera.fov += (targetFov - camera.fov) * Math.min(1, 3 * dt);
   camera.updateProjectionMatrix();
 }
 
-function updateScore(dt, crashed) {
+function updateScore(dt, crashed, clip) {
   const angle = Math.abs(state.slip);
-  const drifting = playing && !finished && state.speed > 8 && angle > 0.16 && angle < 1.15;
-  if (crashed) {
-    combo = 1;
-    driftHold = 0;
-    linking = 0;
-  } else if (drifting) {
-    driftHold += dt;
-    linking = 0.8;
-    combo = Math.min(5, 1 + Math.floor(driftHold / 1.4));
-    score += state.speed * angle * combo * dt * 18;
-  } else if (linking > 0) {
-    linking -= dt;
-    if (linking <= 0) {
-      driftHold = 0;
-      combo = 1;
+  const drifting = !finished && state.speed > 8 && angle > 0.16 && angle < 1.15;
+  let bonus = 0;
+  if (drifting && !crashed && net?.active) {
+    for (const other of remotes.list()) {
+      if (!other.pose.ready || other.target?.playing === false || performance.now() - other.received > 350) continue;
+      bonus = Math.max(bonus, tandemQuality(state, other.pose));
     }
-  } else {
-    driftHold = 0;
-    combo = 1;
   }
-
+  dashboard(state, bonus);
+  if (finished) return false;
+  const result = chain.update(state, dt, crashed, bonus, clip);
+  if (isDuel()) {
+    const elapsed = (Date.now() - duelStart) / 1000;
+    const lead = (elapsed < 45) === net.host;
+    duelLabel.textContent = (lead ? "Веди" : "Преследуй") + " · " + Math.max(0, Math.ceil((elapsed < 45 ? 45 : 90) - elapsed)) + " с";
+    score += result.points * (lead ? .6 + .4 * bonus : 1.6 * bonus);
+  } else score += result.points;
+  reward.textContent = result.message;
   scoreEl.textContent = Math.floor(score).toLocaleString("ru-RU");
-  comboEl.textContent = `Комбо x${combo}`;
+  comboEl.textContent = `Комбо x${result.combo}`;
   speedEl.textContent = String(Math.round(state.speed * 3.6));
   const deg = Math.round((angle * 180) / Math.PI);
   angleEl.textContent = `${deg}°`;
   meterFill.style.width = `${Math.min(100, (deg / 70) * 100)}%`;
-  return drifting;
+  return result.drifting;
 }
 
 function updateEventHud(eventState) {
@@ -578,20 +706,50 @@ function updateEventHud(eventState) {
 }
 
 function tick(now) {
-  const dt = Math.min(0.033, (now - lastTime) / 1000);
+  const dt = Math.max(0, Math.min(0.35, (now - lastTime) / 1000));
   lastTime = now;
+  if (garageTools.active) {
+    garageTools.render(dt);
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (finished && playing) {
+    if (isDuel()) {
+      const rival = net.roster().find(p => !p.self);
+      if (rival) {
+        const diff = Math.floor(score) - Math.floor(rival.score);
+        finishLeadEl.textContent = (diff > 0 ? "Победа" : diff < 0 ? "Поражение" : "Ничья") +
+          " · соперник " + Math.floor(rival.score);
+      }
+    }
+    composer.render();
+    requestAnimationFrame(tick);
+    return;
+  }
   readInput();
 
   if (playing && meshIsReady()) {
-    const result = stepVehicle(state, input, dt, world);
-    const drifting = updateScore(dt, result.crashed);
-    const eventState = lapEvent.update(state, result.crashed, dt);
-    if (eventState.lastClip) score += 180 * combo;
-    updateEventHud(eventState);
-    if (eventState.finished && !finished) showFinish(eventState);
-    fx.emit(state, drifting, dt);
-    audio.update(state.speed, state.slip, input.throttle);
-    bumpRemotes();
+    input.tune = { ...setup(), ...garageTools.parts() };
+    input.wet = raining();
+    const impact = net?.active ? bumpRemotes(now) : 0;
+    // Keep clips, score and finish detection in sync on slow displays.
+    const ticks = Math.max(1, Math.ceil(dt * 30));
+    const h = dt / ticks;
+    for (let i = 0; i < ticks && !finished; i++) {
+      const result = stepVehicle(state, input, h, world);
+      result.crashed ||= i === 0 && impact > 10;
+      const eventState = lapEvent.update(state, result.crashed, h);
+      if (isDuel()) {
+        eventState.finished = Date.now() - duelStart >= 90000;
+        eventState.lapJustCompleted = false;
+      }
+      const drifting = updateScore(h, result.crashed, eventState.lastClip);
+      garageTools.update(state, h, score, eventState, remotes.list(), isDuel());
+      updateEventHud(eventState);
+      if (eventState.finished) showFinish(eventState);
+      fx.emit(state, drifting, h, raining());
+    }
+    audio.update(state, input.wet, dt);
     syncVehicleMesh(mesh, state, dt);
     updateCamera(dt);
     if (net?.active) {
@@ -600,12 +758,22 @@ function tick(now) {
         y: state.y || 0,
         z: state.z,
         yaw: state.yaw,
+        playing: !finished,
         speed: state.speed,
         slip: state.slip,
         steer: state.steerVisual,
+        wheelAngle: state.wheelAngle,
+        roll: state.roll,
+        pitch: state.pitch,
+        roadPitch: state.roadPitch,
+        roadRoll: state.roadRoll,
+        rearSpin: state.rearSpin,
+        rearLocked: state.rearLocked,
+        damage: state.damage, burnout: state.burnout,
+        reverse: state.reverse,
         score,
       });
-      if (now - lastScorePush > 400) {
+      if (!finished && now - lastScorePush > 400) {
         lastScorePush = now;
         net.setProfile({ score, playing: true, car: selected.id });
       }
@@ -624,6 +792,7 @@ function tick(now) {
         y: state.y || 0,
         z: state.z,
         yaw: state.yaw,
+        playing: false,
         speed: 0,
         slip: 0,
         steer: 0,
@@ -637,10 +806,11 @@ function tick(now) {
     const pose = remote.pose;
     if (!pose.ready) continue;
     const drifting = pose.speed > 8 && Math.abs(pose.slip) > 0.16 && Math.abs(pose.slip) < 1.15;
-    fx.emit(pose, drifting, dt);
+    fx.emit(pose, drifting, dt, raining());
   }
 
   fx.update(dt);
+  updateRain(raining(), camera, dt, state.speed || 0, rainVisible());
   composer.render();
   requestAnimationFrame(tick);
 }
@@ -684,6 +854,7 @@ function setPartyStatus(text, lock = false) {
 function applySession(session) {
   if (!session || !net?.active) return;
   applyingSession = true;
+  if (!net.host && session.hostId) setWeather(session.wet === true);
   const map = MAPS.find((item) => item.id === session.map);
   const mode = MODES.find((item) => item.id === session.mode);
   if (map && map.id !== selectedMap.id) setMap(map);
@@ -727,6 +898,7 @@ function syncRemoteRoster(roster) {
 net = createNet({
   getMap: () => selectedMap.id,
   getMode: () => selectedMode.id,
+  getWet: wet,
   onStatus(status, detail) {
     if (status === "idle") {
       setPartyStatus("Создайте комнату или введите код друга.");
@@ -768,8 +940,13 @@ touchEl.addEventListener("pointerdown", (event) => {
   event.preventDefault();
   button.setPointerCapture(event.pointerId);
   const name = button.dataset.touch;
+  if (name === "up" || name === "down") {
+    if (playing && !finished && setup().manual) shift(state, name === "up" ? 1 : -1);
+    return;
+  }
   if (name === "recover" && playing && !finished) {
-    resetVehicle(state, world.recover(state));
+    chain.reset();
+    recoverVehicle();
     snapCamera();
     return;
   }
@@ -798,19 +975,37 @@ touchEl.addEventListener("pointercancel", (event) => {
 });
 
 window.addEventListener("keydown", (event) => {
+  if (garageTools.active) {
+    if (["Escape","KeyP","KeyV"].includes(event.code) && !event.repeat) garageTools.resume();
+    return;
+  }
+  if (playing && !event.repeat && ["KeyP","KeyV"].includes(event.code)) {
+    garageTools.view(event.code === "KeyP" ? "photo" : "replay");
+    return;
+  }
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) {
     event.preventDefault();
   }
   keys.add(event.code);
-  if (event.code === "KeyR" && playing && !finished) {
-    resetVehicle(state, world.recover(state));
+  if (playing && !finished && !event.repeat && setup().manual) {
+    if (event.code === "KeyE") shift(state, 1);
+    if (event.code === "KeyQ") shift(state, -1);
+  }
+  if (!event.repeat && event.code === "KeyR" && playing && !finished) {
+    chain.reset();
+    recoverVehicle();
     snapCamera();
   }
-  if (event.code === "KeyC" && playing) {
+  if (!event.repeat && event.code === "KeyC" && playing) {
     cameraMode = (cameraMode + 1) % 3;
     snapCamera();
   }
   if (event.code === "Escape") showGarage();
+});
+
+window.addEventListener("blur", () => {
+  keys.clear();
+  for (const name of Object.keys(touch)) setTouch(name, false);
 });
 
 window.addEventListener("keyup", (event) => {
@@ -822,28 +1017,31 @@ window.addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
+  if (!playing) frameGarage();
 });
 
-function bumpRemotes() {
+function bumpRemotes(now) {
+  let impact = 0;
   for (const remote of remotes.list()) {
-    if (!remote.pose.ready) continue;
-    const dx = state.x - remote.pose.x;
-    const dz = state.z - remote.pose.z;
-    const dist = Math.hypot(dx, dz);
-    const min = 2.15;
-    if (dist > 0.05 && dist < min && Math.abs((state.y || 0) - (remote.pose.y || 0)) < 1.4) {
-      const push = (min - dist) * 0.55;
-      state.x += (dx / dist) * push;
-      state.z += (dz / dist) * push;
-      state.vx *= 0.92;
-      state.vz *= 0.92;
-    }
+    if (!remote.pose.ready || remote.target?.playing === false || now - remote.received > 350) continue;
+    impact = Math.max(impact, carContact(state, remote.pose));
   }
+  return impact;
 }
 
+applyMapLook(scene, renderer, bloom, selectedMap.id);
+applyRendererQuality(renderer, composer, bloom);
 renderGarage();
+frameGarage();
 setCar(selected);
 window.__race = () => ({
+  boost: state.boost, frontShare: state.frontShare, kick: state.kickTime, throttle: state.throttle,
+  gear: state.gear, rpm: state.rpm, wet: raining(), roll: state.roll, pitch: state.pitch,
+  damage: state.damage, burnout: state.burnout, tyres: state.wheels,
+  roadPitch: state.roadPitch,
+  roadRoll: state.roadRoll,
+  rearSpin: state.rearSpin,
+  rearLocked: state.rearLocked,
   playing,
   finished,
   speed: state.speed,

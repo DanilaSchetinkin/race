@@ -1,3 +1,5 @@
+import { powertrains } from "./powertrains.js";
+
 export const CARS = [
   {
     id: "aoyama",
@@ -155,4 +157,4 @@ export const CARS = [
     width: 1.86,
     height: 1.28,
   },
-];
+].map(car => ({ ...car, drive: powertrains[car.id] }));
