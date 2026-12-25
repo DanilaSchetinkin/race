@@ -120,6 +120,13 @@ export function createRemoteFleet(scene, buildMesh, waitReady) {
     }
   }
 
+  function placeIfWaiting(id, pose) {
+    const remote = remotes.get(id);
+    if (!remote || remote.pose.ready || !pose) return;
+    remote.mesh.group.position.set(pose.x, pose.y || 0, pose.z);
+    remote.mesh.group.rotation.y = pose.yaw || 0;
+  }
+
   function remove(id) {
     const remote = remotes.get(id);
     if (!remote) return;
@@ -162,7 +169,7 @@ export function createRemoteFleet(scene, buildMesh, waitReady) {
     return [...remotes.values()];
   }
 
-  return { ensure, setProfile, setPose, remove, clear, update, list };
+  return { ensure, setProfile, setPose, placeIfWaiting, remove, clear, update, list };
 }
 
 export function spawnForSlot(spawn, slot) {

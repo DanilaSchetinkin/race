@@ -24,7 +24,24 @@ function randomCode() {
 }
 
 export function normalizeRoomCode(value) {
-  return String(value || "")
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    const query = url.searchParams.get("room");
+    if (query) return normalizeRoomCode(query);
+  } catch {
+    // Plain room codes and partial invite links are handled below.
+  }
+  const nested = raw.match(/[?&#]room=([^&#\s]+)/i);
+  if (nested) {
+    try {
+      return normalizeRoomCode(decodeURIComponent(nested[1]));
+    } catch {
+      return normalizeRoomCode(nested[1]);
+    }
+  }
+  return raw
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
     .slice(0, 8);

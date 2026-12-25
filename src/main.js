@@ -174,6 +174,7 @@ let world = selectedMap.create(scene);
 let lapEvent = createLapEvent(world, { infinite: selectedMode.infinite });
 let applyingSession = false;
 let lastScorePush = 0;
+let guestParked = false;
 let net;
 
 function rebuildLapEvent() {
@@ -266,7 +267,11 @@ function renderParty() {
     }));
   partyHud.classList.toggle("hidden", !inRoom);
   partyHudCode.textContent = inRoom ? net.code : "----";
-  partyHudRoster.textContent = roster.length > 1 ? `В комнате ${roster.length} · Тандем до 14 м` : "Ждём друга";
+  const others = roster.filter((player) => !player.self);
+  const waiting = others.filter((player) => !player.playing).length;
+  if (!others.length) partyHudRoster.textContent = "Ждём друга";
+  else if (playing && waiting) partyHudRoster.textContent = waiting === 1 ? "Друг ещё в гараже" : `${waiting} ещё в гараже`;
+  else partyHudRoster.textContent = `В комнате ${roster.length} · Тандем до 14 м`;
 }
 
 const lobbyTabs = garage.querySelectorAll("[data-page]");
@@ -450,6 +455,7 @@ function showGarage() {
   touchEl.classList.add("hidden");
   if (net?.active) net.setProfile({ playing: false, score });
   if (net?.host) net.setSession({ phase: "lobby" });
+  else if (net?.active && net.session().phase === "drive") guestParked = true;
   renderGarage();
 }
 
@@ -516,6 +522,7 @@ function startDrive() {
   garageTools.begin(mesh, Boolean(net?.active));
   duelLabel.textContent = "";
   duelStart = net?.host ? Date.now() : net?.session().start || Date.now();
+  guestParked = false;
   playing = true;
   garage.classList.add("hidden");
   camera.clearViewOffset();
@@ -525,6 +532,7 @@ function startDrive() {
   audio.start();
   if (net?.active) net.setProfile({ playing: true, score: 0, car: selected.id });
   if (net?.host) net.setSession({ phase: "drive", start: duelStart, wet: wet(), map: selectedMap.id, mode: selectedMode.id });
+  if (net?.active) setPartyStatus(net.host ? "Заезд начался. Друзья появляются рядом на старте." : "Хост начал заезд.");
   renderParty();
 }
 
@@ -744,6 +752,9 @@ function tick(now) {
     }
   }
 
+  if (net?.active && !net.host && !playing && !guestParked && meshIsReady() && net.session().phase === "drive") {
+    startDrive();
+  }
   remotes.update(dt);
   for (const remote of remotes.list()) {
     const pose = remote.pose;
@@ -806,7 +817,8 @@ function applySession(session) {
     selectedMode = mode;
     rebuildLapEvent();
   }
-  if (session.phase === "drive" && !playing && meshIsReady()) startDrive();
+  if (session.phase === "lobby") guestParked = false;
+  if (session.phase === "drive" && !playing && meshIsReady() && (net.host || !guestParked)) startDrive();
   if (session.phase === "lobby" && playing && !net.host) showGarage();
   if (session.phase === "lobby" && !playing) {
     resetVehicle(state, currentSpawn());
@@ -814,6 +826,9 @@ function applySession(session) {
   }
   if (!net.host && session.hostId && session.phase === "lobby") {
     setPartyStatus("Вы в комнате. Хост выбирает карту и стартует.");
+  }
+  if (!net.host && session.hostId && session.phase === "drive" && playing) {
+    setPartyStatus("Хост начал заезд.");
   }
   applyingSession = false;
   renderGarage();
@@ -828,10 +843,13 @@ function syncRemoteRoster(roster) {
     syncVehicleMesh(mesh, state, 0);
   }
   const seen = new Set();
+  const ordered = orderedRoster();
   for (const player of roster) {
     if (player.self) continue;
     seen.add(player.id);
     remotes.setProfile(player.id, player);
+    const slot = Math.max(0, ordered.findIndex((item) => item.id === player.id));
+    remotes.placeIfWaiting(player.id, spawnForSlot(world.spawn, slot));
   }
   for (const remote of remotes.list()) {
     if (!seen.has(remote.id)) remotes.remove(remote.id);
@@ -868,6 +886,7 @@ partyList.addEventListener("click", (event) => {
     net.leave();
     remotes.clear();
     sessionStorage.removeItem("drift-king-room");
+    syncRoomUrl();
   }
   renderGarage();
 });
@@ -1025,6 +1044,13 @@ function saveRoom() {
   else sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, host: net.host }));
 }
 
+function syncRoomUrl() {
+  const url = new URL(location.href);
+  if (net?.active && net.code) url.searchParams.set("room", net.code);
+  else url.searchParams.delete("room");
+  history.replaceState(null, "", url);
+}
+
 function savedRoom() {
   try {
     return JSON.parse(sessionStorage.getItem(ROOM_KEY) || "null");
@@ -1039,6 +1065,7 @@ async function enterRoom(code, asHost) {
   const ok = asHost ? await net.rejoinRoom(code, true) : await net.joinRoom(code);
   if (ok) {
     saveRoom();
+    syncRoomUrl();
     net.setProfile({ car: selected.id, name: asHost ? "Хост" : "Друг" });
     if (asHost) setPartyStatus("Отправьте другу код или ссылку.");
     else if (!net.session().hostId) setPartyStatus("Вы в комнате. Ждём хоста.");
@@ -1060,8 +1087,9 @@ createRoomBtn.addEventListener("click", async () => {
   const ok = await net.createRoom();
   if (ok) {
     saveRoom();
+    syncRoomUrl();
     net.setProfile({ car: selected.id, name: "Хост" });
-    setPartyStatus("Отправьте другу код или ссылку.");
+    setPartyStatus("Отправьте другу ссылку из адресной строки или код комнаты.");
   }
   renderGarage();
 });
@@ -1069,9 +1097,10 @@ createRoomBtn.addEventListener("click", async () => {
 joinRoomBtn.addEventListener("click", async () => {
   const code = normalizeRoomCode(roomCodeInput.value);
   if (code.length < 4) {
-    setPartyStatus("Введите код из четырёх символов.", true);
+    setPartyStatus("Введите код из четырёх символов или ссылку-приглашение.", true);
     return;
   }
+  roomCodeInput.value = code;
   setPartyStatus("Подключаемся к комнате…", true);
   await enterRoom(code, false);
 });
@@ -1080,6 +1109,7 @@ leaveRoomBtn.addEventListener("click", async () => {
   await net.leave();
   remotes.clear();
   saveRoom();
+  syncRoomUrl();
   partyMode = "friends";
   setPartyStatus("Создайте комнату или введите код друга.");
   renderGarage();
