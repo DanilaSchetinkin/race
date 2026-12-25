@@ -43,6 +43,15 @@ export const powertrains = {
     arcThrottle: 0.8, driftCarry: 0.74, brakeDrag: 4.1, coastLock: 0, lift: 0.56, flick: 1.32,
     tip: "Резкий сброс газа разгружает заднюю ось. Коротко отпусти газ перед перекладкой.",
   },
+  s15: {
+    layout: "RWD", engine: "Турбо четвёрка", mass: 1240, wheelbase: 2.7,
+    redline: 7600, speeds: [64, 96, 118, 140, 162, 192],
+    curve: [0.57, 0.79, 0.9, 0.94, 0.9, 0.8],
+    turbo: { start: 2400, full: 4300, peak: 0.52, spool: 5.4, dump: 4.2 },
+    shift: 0.15, response: 15, yawResponse: 12.6, transfer: 8.4,
+    arcThrottle: 0.73, driftCarry: 0.78, brakeDrag: 2.05, coastLock: 0.1, lift: 0.12, flick: 1.02,
+    tip: "Турбина выходит к середине шкалы. Держи газ в дуге и лови угол коротким контррулём.",
+  },
   kurogane: {
     layout: "AWD", engine: "Активный полный привод", mass: 1670, wheelbase: 2.87,
     redline: 6800, speeds: [64, 92, 115, 134, 152, 187],

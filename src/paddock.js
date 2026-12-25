@@ -11,7 +11,7 @@ function save(key, value) {
 }
 export const format = time => Math.floor(time / 60) + ":" + (time % 60).toFixed(2).padStart(5, "0");
 const account = read("career", { cash: 1200, cars: { kaze: {} } });
-const prices = { aoyama: 2500, rx7: 4500, guren: 4000, soryu: 1800, kurogane: 3500 };
+const prices = { aoyama: 2500, rx7: 4500, guren: 4000, soryu: 1800, kurogane: 3500, s15: 3200 };
 const upgrades = [
   ["power", "Мощность", 5, 20, 800],
   ["boost", "Наддув", 5, 15, 1100],

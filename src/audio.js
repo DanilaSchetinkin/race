@@ -68,7 +68,7 @@ export function createAudio() {
       };
       const gas = s.throttle;
       const load = s.burnout ? 1 : s.blip ? 0.7 : s.kickTime > 0.19 ? gas : gas * s.clutch;
-      const pulses = { aoyama: 3, rx7: 2, kaze: 2, guren: 2, soryu: 1.5, kurogane: 4 };
+      const pulses = { aoyama: 3, rx7: 2, kaze: 2, guren: 2, soryu: 1.5, kurogane: 4, s15: 2 };
       const hz = s.rpm / 60 * pulses[s.spec.id];
       set(motor.pitch, hz);
       set(bass.pitch, hz / 2);

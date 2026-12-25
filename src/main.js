@@ -24,6 +24,7 @@ import { createFx } from "./fx.js";
 import { createAudio } from "./audio.js";
 import { loadRx7Mesh } from "./rx7Mesh.js";
 import { loadAoyamaMesh } from "./aoyamaMesh.js";
+import { loadS15Mesh } from "./s15Mesh.js";
 import { createLapEvent } from "./events.js";
 import { createNet, inviteUrl, normalizeRoomCode } from "./net.js";
 import { createLanNet, fetchLanUrls } from "./lanNet.js";
@@ -194,6 +195,7 @@ let meshReady = false;
 async function buildMesh(car) {
   if (car.model === "rx7") return loadRx7Mesh();
   if (car.model === "aoyama") return loadAoyamaMesh();
+  if (car.model === "s15") return loadS15Mesh();
   return createVehicleMesh(car);
 }
 
@@ -406,7 +408,7 @@ async function setCar(car) {
   renderGarage();
   meshReady = false;
   startBtn.disabled = true;
-  setLoadStatus(car.model === "rx7" || car.model === "aoyama" ? `Загрузка ${car.name}…` : "Загрузка машины…");
+  setLoadStatus(car.model === "rx7" || car.model === "aoyama" || car.model === "s15" ? `Загрузка ${car.name}…` : "Загрузка машины…");
   try {
     const nextMesh = await buildMesh(selected);
     if (token !== meshToken) return;

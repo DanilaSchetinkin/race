@@ -44,7 +44,7 @@ test("wheel travel and loads differ under cornering, with per-car response", () 
     assert.ok(left.load>right.load && left.travel>right.travel);
     values.add(left.travel.toFixed(5));
   }
-  assert.equal(values.size,6);
+  assert.equal(values.size, CARS.length);
 });
 test("offset impacts rotate in opposite directions and damage can be disabled", () => {
   const hit = (z,enabled=true) => {
