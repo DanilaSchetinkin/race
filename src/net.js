@@ -5,6 +5,23 @@ const MAX_PLAYERS = 4;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const POSE_INTERVAL_MS = 50;
 const CONNECT_TIMEOUT_MS = 12000;
+const HOST_CLAIM_MS = 1800;
+const HOST_WAIT_MS = 18000;
+
+// Public relay used only when a direct WebRTC path fails.
+// The IPv4 address stays as a fallback if the hostname does not resolve.
+export const TURN_SERVERS = [
+  {
+    urls: [
+      "turn:turn.evan-brass.net:3478?transport=udp",
+      "turn:5.78.133.88:3478?transport=udp",
+      "turn:turn.evan-brass.net:3478?transport=tcp",
+      "turns:turn.evan-brass.net:443?transport=tcp",
+    ],
+    username: "user",
+    credential: "password",
+  },
+];
 
 function withTimeout(promise, ms, message) {
   return Promise.race([
@@ -104,6 +121,20 @@ export function createNet(handlers = {}) {
   let lastPoseAt = 0;
   let status = "idle";
   let claimTimer = 0;
+  let joinedAt = 0;
+
+  function connectedPeerIds() {
+    return Object.values(room?.getPeers?.() || {})
+      .map((peer) => peer?.userId)
+      .filter(Boolean);
+  }
+
+  function waitingForHost() {
+    if (!room || host || hostIsPresent()) return false;
+    const known = new Set(roster().map((player) => player.id));
+    if (connectedPeerIds().some((id) => !known.has(id))) return true;
+    return connectedPeerIds().length === 0 && Date.now() - joinedAt < HOST_WAIT_MS;
+  }
 
   function emitStatus(next, detail = "") {
     status = next;
@@ -137,11 +168,15 @@ export function createNet(handlers = {}) {
     if (!room || !selfId || host || hostIsPresent()) return;
     claimTimer = setTimeout(() => {
       claimHostIfNeeded();
-    }, 2800);
+    }, HOST_CLAIM_MS);
   }
 
   async function claimHostIfNeeded() {
     if (!room || !selfId || !sessionState || host || hostIsPresent()) return;
+    if (waitingForHost()) {
+      scheduleHostClaim();
+      return;
+    }
     const players = roster();
     const leader = [...players].sort((a, b) => a.id.localeCompare(b.id))[0];
     if (!leader || leader.id !== selfId) {
@@ -207,6 +242,7 @@ export function createNet(handlers = {}) {
         appId: APP_ID,
         identity: "none",
         maxUsers: MAX_PLAYERS,
+        turnConfig: TURN_SERVERS,
       },
       code,
     );
@@ -236,6 +272,9 @@ export function createNet(handlers = {}) {
 
     room.onUserJoin(() => {
       handlers.onRoster?.(roster());
+      if (status === "error") {
+        emitStatus("ready", host ? "Комната открыта." : "Вы в комнате.");
+      }
       if (host && sessionState.get()?.hostId === selfId) {
         sessionState.set((prev) => ({ ...prev }));
       } else {
@@ -260,7 +299,12 @@ export function createNet(handlers = {}) {
         return;
       }
       if (err.code === "peer-connect-failed") {
-        emitStatus("error", "Прямое соединение не установилось. Попробуйте другую сеть.");
+        emitStatus(
+          "error",
+          err.turnConfigured
+            ? "Не удалось соединиться с другом. Попробуйте другую сеть или Wi-Fi."
+            : "Прямое соединение не установилось. Попробуйте другую сеть.",
+        );
         return;
       }
       if (err.code === "relay-failed") {
@@ -271,6 +315,7 @@ export function createNet(handlers = {}) {
     try {
       const self = await withTimeout(room.getSelf(), CONNECT_TIMEOUT_MS, "timeout");
       selfId = self.userId;
+      joinedAt = Date.now();
     } catch (error) {
       console.error(error);
       emitStatus("error", "Не удалось войти в комнату. Проверьте интернет и попробуйте ещё раз.");
@@ -316,6 +361,7 @@ export function createNet(handlers = {}) {
     host = false;
     code = "";
     lastPoseAt = 0;
+    joinedAt = 0;
     if (current) {
       try {
         await current.leave();

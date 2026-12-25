@@ -1081,7 +1081,7 @@ async function enterRoom(code, asHost) {
       window.setTimeout(() => {
         if (!net.active || net.host || net.roster().some((player) => player.host)) return;
         setPartyStatus("Хост пока не найден. Пусть он создаст комнату с этим кодом.", true);
-      }, 7000);
+      }, 18000);
     }
   }
   renderGarage();

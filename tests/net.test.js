@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeRoomCode } from "../src/net.js";
+import { normalizeRoomCode, TURN_SERVERS } from "../src/net.js";
 
 test("plain room codes stay short and uppercase", () => {
   assert.equal(normalizeRoomCode("96p3"), "96P3");
@@ -14,4 +14,11 @@ test("invite links keep the room query instead of the hostname", () => {
   );
   assert.equal(normalizeRoomCode("/race/?room=kaze"), "KAZE");
   assert.equal(normalizeRoomCode("https://example.com/race?room=touge"), "TOUGE");
+});
+
+test("friends rooms include a relay for networks that block a direct path", () => {
+  const urls = TURN_SERVERS.flatMap((server) => server.urls);
+  assert.ok(urls.some((url) => url.startsWith("turn:")));
+  assert.ok(urls.some((url) => url.startsWith("turns:") && url.includes(":443")));
+  assert.ok(TURN_SERVERS.every((server) => server.username && server.credential));
 });
