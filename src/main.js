@@ -826,6 +826,8 @@ function applySession(session) {
   }
   if (!net.host && session.hostId && session.phase === "lobby") {
     setPartyStatus("Вы в комнате. Хост выбирает карту и стартует.");
+  } else if (!net.host && net.active && !net.roster().some((player) => player.host)) {
+    setPartyStatus("Вы в комнате. Ждём хоста.");
   }
   if (!net.host && session.hostId && session.phase === "drive" && playing) {
     setPartyStatus("Хост начал заезд.");
@@ -870,6 +872,11 @@ net = createNet({
   },
   onRoster: syncRemoteRoster,
   onSession: applySession,
+  onHost() {
+    saveRoom();
+    setPartyStatus("Отправьте другу ссылку из адресной строки или код комнаты.");
+    renderGarage();
+  },
   onPose(id, pose) {
     remotes.setPose(id, pose);
   },
@@ -1067,12 +1074,12 @@ async function enterRoom(code, asHost) {
     saveRoom();
     syncRoomUrl();
     net.setProfile({ car: selected.id, name: asHost ? "Хост" : "Друг" });
-    if (asHost) setPartyStatus("Отправьте другу код или ссылку.");
-    else if (!net.session().hostId) setPartyStatus("Вы в комнате. Ждём хоста.");
+    if (net.host) setPartyStatus("Отправьте другу ссылку из адресной строки или код комнаты.");
+    else if (!net.roster().some((player) => player.host)) setPartyStatus("Вы в комнате. Ждём хоста.");
     else setPartyStatus("Вы в комнате. Хост выбирает карту и стартует.");
-    if (!asHost) {
+    if (!net.host) {
       window.setTimeout(() => {
-        if (!net.active || net.host || net.session().hostId) return;
+        if (!net.active || net.host || net.roster().some((player) => player.host)) return;
         setPartyStatus("Хост пока не найден. Пусть он создаст комнату с этим кодом.", true);
       }, 7000);
     }

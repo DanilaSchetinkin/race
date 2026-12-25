@@ -103,6 +103,7 @@ export function createNet(handlers = {}) {
   let host = false;
   let lastPoseAt = 0;
   let status = "idle";
+  let claimTimer = 0;
 
   function emitStatus(next, detail = "") {
     status = next;
@@ -112,14 +113,60 @@ export function createNet(handlers = {}) {
   function roster() {
     if (!profileState || !selfId) return [];
     const all = profileState.getAll();
+    const hostId = sessionState?.get()?.hostId;
     return Object.entries(all)
       .map(([id, profile]) => ({
         id,
         self: id === selfId,
-        host: id === sessionState?.get()?.hostId,
         ...profile,
+        host: Boolean(profile.host) || id === hostId,
       }))
       .sort((a, b) => a.slot - b.slot || a.id.localeCompare(b.id));
+  }
+
+  function hostIsPresent() {
+    if (!profileState) return false;
+    const all = profileState.getAll();
+    const hostId = sessionState?.get()?.hostId;
+    if (hostId && all[hostId]) return true;
+    return Object.values(all).some((profile) => profile.host);
+  }
+
+  function scheduleHostClaim() {
+    clearTimeout(claimTimer);
+    if (!room || !selfId || host || hostIsPresent()) return;
+    claimTimer = setTimeout(() => {
+      claimHostIfNeeded();
+    }, 2800);
+  }
+
+  async function claimHostIfNeeded() {
+    if (!room || !selfId || !sessionState || host || hostIsPresent()) return;
+    const players = roster();
+    const leader = [...players].sort((a, b) => a.id.localeCompare(b.id))[0];
+    if (!leader || leader.id !== selfId) {
+      scheduleHostClaim();
+      return;
+    }
+    const session = sessionState.get() || emptySession();
+    host = true;
+    publishProfile({
+      name: "Хост",
+      host: true,
+      slot: 0,
+    });
+    await sessionState.set({
+      hostId: selfId,
+      map: session.map || handlers.getMap?.() || "parking",
+      wet: session.wet ?? handlers.getWet?.() ?? false,
+      mode: session.mode || handlers.getMode?.() || "once",
+      phase: session.phase === "drive" ? "lobby" : session.phase || "lobby",
+      start: 0,
+    });
+    handlers.onHost?.();
+    handlers.onRoster?.(roster());
+    handlers.onSession?.(sessionState.get());
+    emitStatus("ready", "Комната открыта.");
   }
 
   function nextSlot() {
@@ -139,6 +186,7 @@ export function createNet(handlers = {}) {
       slot: Number.isFinite(partial.slot) ? partial.slot : current.slot ?? 0,
       score: Number.isFinite(partial.score) ? partial.score : current.score ?? 0,
       playing: partial.playing ?? current.playing ?? false,
+      host: partial.host ?? current.host ?? host,
     });
     handlers.onRoster?.(roster());
   }
@@ -176,17 +224,32 @@ export function createNet(handlers = {}) {
       handlers.onPose?.(userId, pose);
     });
 
-    profileState.onChange(() => handlers.onRoster?.(roster()), { replay: true });
-    sessionState.onChange((session) => handlers.onSession?.(session), { replay: true });
+    profileState.onChange(() => {
+      handlers.onRoster?.(roster());
+      scheduleHostClaim();
+    }, { replay: true });
+    sessionState.onChange((session) => {
+      if (selfId && session?.hostId) host = session.hostId === selfId;
+      handlers.onSession?.(session);
+      scheduleHostClaim();
+    }, { replay: true });
 
-    room.onUserJoin(() => handlers.onRoster?.(roster()));
+    room.onUserJoin(() => {
+      handlers.onRoster?.(roster());
+      if (host && sessionState.get()?.hostId === selfId) {
+        sessionState.set((prev) => ({ ...prev }));
+      } else {
+        scheduleHostClaim();
+      }
+    });
     room.onUserLeave(( { userId } ) => {
       handlers.onLeave?.(userId);
       handlers.onRoster?.(roster());
       if (host && sessionState.get()?.hostId === selfId) {
         sessionState.set((prev) => ({ ...prev }));
-      } else if (!host && sessionState.get()?.hostId === userId) {
-        emitStatus("error", "Хост вышел из комнаты.");
+      } else if (!hostIsPresent()) {
+        emitStatus("ready", "Хост вышел. Назначаем нового.");
+        scheduleHostClaim();
       }
     });
 
@@ -217,6 +280,7 @@ export function createNet(handlers = {}) {
 
     publishProfile({
       name: asHost ? "Хост" : "Друг",
+      host: asHost,
       slot: asHost ? 0 : Math.max(1, nextSlot()),
       score: 0,
       playing: false,
@@ -230,6 +294,8 @@ export function createNet(handlers = {}) {
         mode: handlers.getMode?.() || "once",
         phase: "lobby",
       });
+    } else {
+      scheduleHostClaim();
     }
 
     emitStatus("ready", asHost ? "Комната открыта." : "Вы в комнате.");
@@ -240,6 +306,8 @@ export function createNet(handlers = {}) {
 
   async function leave() {
     const current = room;
+    clearTimeout(claimTimer);
+    claimTimer = 0;
     room = null;
     profileState = null;
     sessionState = null;
