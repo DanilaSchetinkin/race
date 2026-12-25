@@ -26,6 +26,7 @@ import { loadRx7Mesh } from "./rx7Mesh.js";
 import { loadAoyamaMesh } from "./aoyamaMesh.js";
 import { createLapEvent } from "./events.js";
 import { createNet, inviteUrl, normalizeRoomCode } from "./net.js";
+import { createLanNet, fetchLanUrls } from "./lanNet.js";
 import { createRemoteFleet, spawnForSlot } from "./remotes.js";
 import "./style.css";
 import "./lobby.css";
@@ -244,7 +245,7 @@ function renderParty() {
   partyList.querySelectorAll("[data-party]").forEach((button) => {
     button.classList.toggle("active", button.dataset.party === partyMode);
   });
-  partyPanel.classList.toggle("hidden", partyMode !== "friends");
+  partyPanel.classList.toggle("hidden", partyMode === "solo");
   const inRoom = Boolean(net?.active);
   createRoomBtn.classList.toggle("hidden", inRoom);
   joinRoomBtn.classList.toggle("hidden", inRoom);
@@ -253,8 +254,11 @@ function renderParty() {
   document.querySelector(".party-join")?.classList.toggle("hidden", inRoom);
   partyInviteEl.classList.toggle("hidden", !inRoom);
   partyCodeEl.textContent = inRoom ? net.code : "----";
-  if (!inRoom && partyMode === "friends" && !partyStatusEl.dataset.lock) {
-    partyStatusEl.textContent = "Создайте комнату или введите код друга.";
+  if (!inRoom && partyMode !== "solo" && !partyStatusEl.dataset.lock) {
+    partyStatusEl.textContent =
+      partyMode === "lan"
+        ? "Локальная сеть: создайте комнату или введите код друга."
+        : "Создайте комнату или введите код друга.";
   }
   const roster = net?.roster?.() || [];
   partyRosterEl.replaceChildren(...roster.map((player) => {
@@ -859,13 +863,17 @@ function syncRemoteRoster(roster) {
   renderGarage();
 }
 
-net = createNet({
+const netHandlers = {
   getMap: () => selectedMap.id,
   getMode: () => selectedMode.id,
   getWet: wet,
   onStatus(status, detail) {
     if (status === "idle") {
-      setPartyStatus("Создайте комнату или введите код друга.");
+      setPartyStatus(
+        partyMode === "lan"
+          ? "Локальная сеть: создайте комнату или введите код друга."
+          : "Создайте комнату или введите код друга.",
+      );
       return;
     }
     setPartyStatus(detail || status, status === "error" || status === "connecting");
@@ -883,19 +891,30 @@ net = createNet({
   onLeave(id) {
     remotes.remove(id);
   },
-});
+};
+
+const onlineNet = createNet(netHandlers);
+const lanNet = createLanNet(netHandlers);
+net = onlineNet;
+
+async function switchPartyMode(nextMode) {
+  if (nextMode === partyMode) return;
+  if (net?.active) {
+    await net.leave();
+    remotes.clear();
+    sessionStorage.removeItem(ROOM_KEY);
+  }
+  partyMode = nextMode;
+  net = partyMode === "lan" ? lanNet : onlineNet;
+  syncRoomUrl();
+  delete partyStatusEl.dataset.lock;
+  renderGarage();
+}
 
 partyList.addEventListener("click", (event) => {
   const button = event.target.closest("[data-party]");
   if (!button) return;
-  partyMode = button.dataset.party;
-  if (partyMode === "solo" && net.active) {
-    net.leave();
-    remotes.clear();
-    sessionStorage.removeItem("drift-king-room");
-    syncRoomUrl();
-  }
-  renderGarage();
+  switchPartyMode(button.dataset.party);
 });
 
 function setTouch(name, pressed) {
@@ -1048,13 +1067,19 @@ const ROOM_KEY = "drift-king-room";
 
 function saveRoom() {
   if (!net?.active) sessionStorage.removeItem(ROOM_KEY);
-  else sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, host: net.host }));
+  else sessionStorage.setItem(ROOM_KEY, JSON.stringify({ code: net.code, host: net.host, lan: partyMode === "lan" }));
 }
 
 function syncRoomUrl() {
   const url = new URL(location.href);
-  if (net?.active && net.code) url.searchParams.set("room", net.code);
-  else url.searchParams.delete("room");
+  if (net?.active && net.code) {
+    url.searchParams.set("room", net.code);
+    if (partyMode === "lan") url.searchParams.set("lan", "1");
+    else url.searchParams.delete("lan");
+  } else {
+    url.searchParams.delete("room");
+    url.searchParams.delete("lan");
+  }
   history.replaceState(null, "", url);
 }
 
@@ -1067,8 +1092,9 @@ function savedRoom() {
   }
 }
 
-async function enterRoom(code, asHost) {
-  partyMode = "friends";
+async function enterRoom(code, asHost, asLan = partyMode === "lan") {
+  partyMode = asLan ? "lan" : "friends";
+  net = asLan ? lanNet : onlineNet;
   const ok = asHost ? await net.rejoinRoom(code, true) : await net.joinRoom(code);
   if (ok) {
     saveRoom();
@@ -1089,14 +1115,19 @@ async function enterRoom(code, asHost) {
 }
 
 createRoomBtn.addEventListener("click", async () => {
-  partyMode = "friends";
+  if (partyMode === "solo") partyMode = "friends";
+  net = partyMode === "lan" ? lanNet : onlineNet;
   setPartyStatus("Создаём комнату…", true);
   const ok = await net.createRoom();
   if (ok) {
     saveRoom();
     syncRoomUrl();
     net.setProfile({ car: selected.id, name: "Хост" });
-    setPartyStatus("Отправьте другу ссылку из адресной строки или код комнаты.");
+    setPartyStatus(
+      partyMode === "lan"
+        ? "Локальная комната открыта. Нажмите «Скопировать ссылку» и откройте её на другом устройстве в том же Wi-Fi."
+        : "Отправьте другу ссылку из адресной строки или код комнаты.",
+    );
   }
   renderGarage();
 });
@@ -1109,7 +1140,7 @@ joinRoomBtn.addEventListener("click", async () => {
   }
   roomCodeInput.value = code;
   setPartyStatus("Подключаемся к комнате…", true);
-  await enterRoom(code, false);
+  await enterRoom(code, false, partyMode === "lan");
 });
 
 leaveRoomBtn.addEventListener("click", async () => {
@@ -1117,14 +1148,31 @@ leaveRoomBtn.addEventListener("click", async () => {
   remotes.clear();
   saveRoom();
   syncRoomUrl();
-  partyMode = "friends";
-  setPartyStatus("Создайте комнату или введите код друга.");
+  if (partyMode === "solo") partyMode = "friends";
+  setPartyStatus(
+    partyMode === "lan"
+      ? "Локальная сеть: создайте комнату или введите код друга."
+      : "Создайте комнату или введите код друга.",
+  );
   renderGarage();
 });
 
 copyInviteBtn.addEventListener("click", async () => {
   if (!net.active) return;
-  const link = inviteUrl(net.code);
+  let link = inviteUrl(net.code);
+  if (partyMode === "lan") {
+    const url = new URL(link);
+    url.searchParams.set("lan", "1");
+    if (url.hostname === "localhost" || url.hostname === "127.0.0.1") {
+      const lanUrls = await fetchLanUrls();
+      if (lanUrls[0]) {
+        const lanBase = new URL(lanUrls[0]);
+        url.protocol = lanBase.protocol;
+        url.host = lanBase.host;
+      }
+    }
+    link = url.href;
+  }
   try {
     await navigator.clipboard.writeText(link);
     setPartyStatus("Ссылка скопирована.");
@@ -1133,13 +1181,15 @@ copyInviteBtn.addEventListener("click", async () => {
   }
 });
 
-const invitedRoom = normalizeRoomCode(new URLSearchParams(location.search).get("room"));
+const params = new URLSearchParams(location.search);
+const invitedRoom = normalizeRoomCode(params.get("room"));
+const invitedLan = params.get("lan") === "1";
 if (invitedRoom.length >= 4) {
-  partyMode = "friends";
+  partyMode = invitedLan ? "lan" : "friends";
   roomCodeInput.value = invitedRoom;
   const saved = savedRoom();
-  enterRoom(invitedRoom, Boolean(saved?.host && saved.code === invitedRoom));
+  enterRoom(invitedRoom, Boolean(saved?.host && saved.code === invitedRoom), invitedLan);
 } else {
   const saved = savedRoom();
-  if (saved?.code) enterRoom(saved.code, Boolean(saved.host));
+  if (saved?.code) enterRoom(saved.code, Boolean(saved.host), Boolean(saved.lan));
 }
