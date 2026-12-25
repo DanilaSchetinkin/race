@@ -215,18 +215,18 @@ export function makeBodyPaint(color) {
     color,
     metalness: 0.55,
     roughness: 0.22,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.18,
+    clearcoat: 0.86,
+    clearcoatRoughness: 0.12,
   });
 }
 
 export function makeGlassPaint() {
   return new THREE.MeshPhysicalMaterial({
-    color: 0x7d93a4,
+    color: 0x19263a,
     metalness: 0.08,
     roughness: 0.08,
     transparent: true,
-    opacity: 0.4,
+    opacity: 0.93,
     depthWrite: false,
     clearcoat: 0.7,
     clearcoatRoughness: 0.1,

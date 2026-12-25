@@ -1,3 +1,8 @@
+import { createCoach } from "./coach.js";
+import { preview } from "./preview.js";
+import { createChase, columnLimit } from "./chase.js";
+import { createLens } from "./lens.js";
+import { nightEnvironment } from "./night.js";
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -23,6 +28,7 @@ import { createLapEvent } from "./events.js";
 import { createNet, inviteUrl, normalizeRoomCode } from "./net.js";
 import { createRemoteFleet, spawnForSlot } from "./remotes.js";
 import "./style.css";
+import "./lobby.css";
 
 const canvas = document.querySelector("#game");
 const garage = document.querySelector("#garage");
@@ -76,6 +82,8 @@ renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
+scene.environment = nightEnvironment();
+scene.environmentIntensity = .32;
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 2000);
 camera.position.set(0, 8, 18);
 
@@ -83,13 +91,15 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.55, 0.88);
 composer.addPass(bloom);
+const lens=createLens();
+composer.addPass(lens);
 composer.addPass(new OutputPass());
 
 const MAPS = [
   {
     id: "parking",
     name: "Паркинг",
-    blurb: "Три этажа, пандусы и круг в заносе.",
+    blurb: "Шпилька на первом этаже, подъём на крышу и две перекладки на спуске.",
     lead: "Машина стоит в том же паркинге. Выберите купе и выезжайте на круг по трём этажам.",
     start: "Выехать на круг",
     event: "Круг в заносе",
@@ -128,7 +138,7 @@ const MODES = [
   },
   {
     id: "endless",
-    name: "Бесконечные круги",
+    name: "Без финиша",
     blurb: "Круги идут дальше, счёт не обрывается.",
     infinite: true,
   },
@@ -259,7 +269,21 @@ function renderParty() {
   partyHudRoster.textContent = roster.length > 1 ? `В комнате ${roster.length} · Тандем до 14 м` : "Ждём друга";
 }
 
+const lobbyTabs = garage.querySelectorAll("[data-page]");
+for (const tab of lobbyTabs) tab.addEventListener("click", () => {
+  for (const other of lobbyTabs) {
+    other.setAttribute("aria-pressed", String(tab === other));
+    document.getElementById(other.dataset.page).hidden = tab !== other;
+  }
+  garage.querySelector(".pit-scroll").scrollTop = 0;
+});
+
+let coach;
+const coachOption=document.getElementById("coach-option");
 function renderGarage() {
+  coachOption.hidden=world.kind!=="parking" || partyMode!=="solo" || !!net?.active;
+  preview(world,selected,selectedMap);
+  garage.querySelector(".current-car").textContent = selected.name;
   if (!net?.active && selectedMode.id === "duel") {
     selectedMode = MODES[1];
     rebuildLapEvent();
@@ -270,7 +294,7 @@ function renderGarage() {
   mapList.innerHTML = MAPS.map(
     (map) => `
       <button class="map-option map-${map.id}${map.id === selectedMap.id ? " active" : ""}" data-map="${map.id}" type="button"${guestLocked() ? " disabled" : ""}>
-        <strong>${map.name}</strong>
+        <strong>${map.id === "wangan" ? "Ванган" : map.name}</strong>
         <span>${map.blurb}</span>
       </button>
     `,
@@ -283,9 +307,7 @@ function renderGarage() {
       </button>
     `,
   ).join("");
-  garageLead.textContent = selectedMode.infinite
-    ? `${selectedMap.lead} Режим без финиша: круги идут дальше.`
-    : selectedMap.lead;
+  garageLead.textContent = selectedMap.blurb;
   if (guestLocked() && net.session().phase === "drive") startBtn.textContent = "Вернуться в заезд";
   else if (guestLocked()) startBtn.textContent = "Ждём старт хоста";
   else if (net?.active) startBtn.textContent = selectedMode.infinite ? "Выехать вместе без финиша" : "Выехать вместе";
@@ -328,6 +350,7 @@ function disposeObject(object) {
 }
 
 function clearWorldScene() {
+  fx.reset();
   const keep = scene.children.filter((child) => child.userData.keep);
   for (const child of [...scene.children]) {
     if (child.userData.keep) continue;
@@ -421,6 +444,7 @@ function showGarage() {
   syncVehicleMesh(mesh, state, 0);
   lapEvent.reset();
   garage.classList.remove("hidden");
+  camera.fov = 49;
   frameGarage();
   hud.classList.add("hidden");
   touchEl.classList.add("hidden");
@@ -443,82 +467,25 @@ function cameraCeiling(y) {
   return floorY + FLOOR_H - 0.55;
 }
 
-function cameraHitsColumn(x, z) {
-  const pad = 0.62;
-  for (const column of world.columns) {
-    if (Math.abs(x - column.x) < column.half + pad && Math.abs(z - column.z) < column.half + pad) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function clampCameraPoint(point) {
-  if (world.kind === "touge" || world.kind === "wangan") {
-    const hit = world.nearest(point.x, point.z, state.y);
-    const edge = Math.sign(hit.lateral) * Math.max(0, Math.abs(hit.lateral) - world.roadHalf + .35);
-    point.x -= edge * hit.sample.normal.x;
-    point.z -= edge * hit.sample.normal.z;
-    point.y = Math.max(hit.sample.point.y + .8, Math.min(point.y, cameraCeiling(state.y || 0)));
-    return point;
-  }
-  const halfW = GARAGE_W * 0.5 - 0.7;
-  const halfD = GARAGE_D * 0.5 - 0.7;
-  point.x = Math.max(-halfW, Math.min(halfW, point.x));
-  point.z = Math.max(-halfD, Math.min(halfD, point.z));
-  point.y = Math.min(point.y, cameraCeiling(state.y || 0));
-  for (let i = 0; i < 10; i += 1) {
-    if (!cameraHitsColumn(point.x, point.z)) break;
-    point.x += (state.x - point.x) * 0.22;
-    point.z += (state.z - point.z) * 0.22;
-    point.x = Math.max(-halfW, Math.min(halfW, point.x));
-    point.z = Math.max(-halfD, Math.min(halfD, point.z));
-  }
-  return point;
-}
-
 function cameraRig() {
   const compact = window.innerHeight < 520 || window.innerWidth < 720;
   if (cameraMode === 2) {
     return compact ? { back: 3.1, height: 1.28, lookAhead: 10 } : { back: 3.4, height: 1.46, lookAhead: 12 };
   }
   if (cameraMode === 1) return compact ? { back: 3.6, height: 1.42, lookAhead: 10 } : { back: 4.2, height: 1.7, lookAhead: 12 };
-  return compact ? { back: 5.4, height: 2.05, lookAhead: 9 } : { back: 8.4, height: 3.3, lookAhead: 8 };
+  return compact ? { back: 5.4, height: 2.05, lookAhead: 9 } : { back: 7.65, height: 2.55, lookAhead: 9 };
 }
 
-let cameraSlip = 0;
-let cameraShake = 0;
-let lastDamage = 0;
-function lookYaw() {
-  if (state.speed > 5 && state.vx != null && state.vz != null) {
-    return Math.atan2(state.vx, state.vz);
-  }
-  return cameraFollowYaw();
-}
+const chase = createChase();
+let clearance = Infinity;
 function snapCamera() {
-  cameraSlip = state.slip;
-  cameraShake = 0;
-  lastDamage = state.damage || 0;
-  camera.fov = 62;
-  camera.updateProjectionMatrix();
-  const rig = cameraRig();
-  const followYaw = cameraFollowYaw();
-  const target = clampCameraPoint(
-    new THREE.Vector3(
-      state.x - Math.sin(followYaw) * rig.back,
-      (state.y || 0) + rig.height + Math.max(-1.3, Math.tan(state.roadPitch) * rig.back),
-      state.z - Math.cos(followYaw) * rig.back,
-    ),
-  );
-  camera.position.copy(target);
-  camera.lookAt(
-    state.x + Math.sin(followYaw) * rig.lookAhead,
-    (state.y || 0) + 1.1 - Math.tan(state.roadPitch) * rig.lookAhead * 0.62,
-    state.z + Math.cos(followYaw) * rig.lookAhead,
-  );
+  chase.reset(state);
+  clearance = Infinity;
+  updateCamera(0, true);
 }
 
 function recoverVehicle() {
+  coach?.reset();
   const { wheels, damage, dent } = state;
   resetVehicle(state, world.recover(state));
   state.damage = damage;
@@ -527,6 +494,7 @@ function recoverVehicle() {
 }
 
 function resetRun() {
+  fx.reset();
   resetVehicle(state, currentSpawn());
   score = 0;
   chain.reset();
@@ -542,6 +510,8 @@ function startDrive() {
   if (!meshIsReady()) return;
   if (guestLocked() && net.session().phase !== "drive") return;
   resetRun();
+  coach=!coachOption.hidden && document.getElementById("coach-toggle").checked ? createCoach() : null;
+  eventLabel.parentElement.classList.toggle("training",!!coach);
   garageTools.show(selected, world, raining());
   garageTools.begin(mesh, Boolean(net?.active));
   duelLabel.textContent = "";
@@ -567,6 +537,7 @@ function showFinish(eventState) {
   finishScoreEl.textContent = Math.floor(score).toLocaleString("ru-RU");
   finishClipsEl.textContent = String(eventState.clips);
   finishLeadEl.textContent = isDuel() ? "Тандем завершён" : `${selected.name}: ${selectedMap.finish}`;
+  if(coach) finishLeadEl.textContent+=" · "+coach.view().join(" · ");
   finishEl.classList.remove("hidden");
   touchEl.classList.add("hidden");
 }
@@ -596,77 +567,37 @@ function readInput() {
   lastPadShift = pad?.shift || 0;
 }
 
-function cameraFollowYaw() {
-  const slip = Math.abs(cameraSlip);
-  const driftBlend = playing ? Math.max(0, Math.min(1, slip / 0.5)) : 0;
-  const blend = 0.22 + driftBlend * 0.52;
-  return state.yaw - cameraSlip * blend + Math.min(1, state.speed / 20) * state.yawRate * 0.045;
-}
-
-function updateCamera(dt) {
-  cameraSlip += (state.slip - cameraSlip) * (1 - Math.exp(-9 * dt));
+function updateCamera(dt, reset = false) {
   const rig = cameraRig();
-  const drift = Math.min(1, Math.abs(cameraSlip) / 0.8);
-  const pace = Math.min(1, state.speed / 40);
-  const corner = Math.min(1, Math.abs(state.yawRate || 0) / 1.35);
-  if (cameraMode !== 2) {
-    rig.back += 0.85 * drift + pace * 0.6;
-    rig.height += 0.32 * drift;
-    rig.lookAhead += pace * (world.kind === "wangan" ? 5.2 : 3);
-    rig.lookAhead *= 1 - corner * 0.42;
-  }
-  const followYaw = lookYaw();
-  const target = clampCameraPoint(
-    new THREE.Vector3(
-      state.x - Math.sin(followYaw) * rig.back,
-      (state.y || 0) + rig.height + Math.max(-1.3, Math.tan(state.roadPitch) * rig.back),
-      state.z - Math.cos(followYaw) * rig.back,
-    ),
-  );
-  const follow = cameraMode === 2 ? 1 : 1 - Math.exp(-4.2 * dt);
-  camera.position.x += (target.x - camera.position.x) * follow;
-  camera.position.z += (target.z - camera.position.z) * follow;
-  camera.position.y += (target.y - camera.position.y) * (cameraMode === 2 ? 1 : 1 - Math.exp(-10 * dt));
-  camera.position.y = Math.min(camera.position.y, cameraCeiling(state.y || 0));
-  clampCameraPoint(camera.position);
-  // Walk the line of sight, not just the camera endpoint.
-  if (world.kind === "parking") {
-    const dx = camera.position.x - state.x, dz = camera.position.z - state.z;
-    const distance = Math.hypot(dx, dz);
-    for (let r = .6; r < distance; r += .32) {
-      const t = r / distance;
-      if (cameraHitsColumn(state.x + dx * t, state.z + dz * t)) {
-        const safe = Math.max(0, r - .35) / distance;
-        camera.position.x = state.x + dx * safe;
-        camera.position.z = state.z + dz * safe;
-        break;
-      }
+  const {yaw, pitch, pace, back} = chase.step(state, dt, cameraMode, rig);
+  const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+  const parking = world.kind === "parking";
+  let allowed = back;
+  if (parking) {
+    allowed = columnLimit(world.columns, state.x, state.z, dx, dz, back);
+    for (const [pos, dir, span] of [[state.x, dx, GARAGE_W], [state.z, dz, GARAGE_D]]) {
+      if (Math.abs(dir) > .001) allowed = Math.min(allowed,
+        Math.max(.45, (span*.5-.6-Math.sign(dir)*pos)/Math.abs(dir)));
     }
   }
-  const look = new THREE.Vector3(
-    state.x + Math.sin(followYaw) * rig.lookAhead,
-    (state.y || 0) + 1.1 - Math.tan(state.roadPitch) * rig.lookAhead * 0.62,
-    state.z + Math.cos(followYaw) * rig.lookAhead,
-  );
-  if (world.kind !== "parking") {
-    const hit = world.nearest(look.x, look.z, state.y);
-    if (Math.abs(hit.lateral) > world.roadHalf * 1.15) {
-      look.x = hit.sample.point.x + hit.sample.normal.x * Math.sign(hit.lateral) * world.roadHalf * 0.35;
-      look.z = hit.sample.point.z + hit.sample.normal.z * Math.sign(hit.lateral) * world.roadHalf * 0.35;
-      look.y = hit.sample.point.y + 1.1;
-    }
+  // Recover distance slowly after an obstruction, without lagging behind
+  // the car's translation or switching the aim to a different road sample.
+  clearance = Math.min(allowed, clearance + dt*5);
+  const target = new THREE.Vector3(state.x + dx*clearance, 0, state.z + dz*clearance);
+  if (!parking) {
+    const hit = world.nearest(target.x, target.z, state.y);
+    const amount = Math.max(0, Math.abs(hit.lateral)-world.roadHalf+.45);
+    target.addScaledVector(hit.sample.normal, -Math.sign(hit.lateral)*amount);
   }
-  if ((state.damage || 0) > lastDamage + 0.012) cameraShake = Math.min(0.16, cameraShake + 0.07);
-  lastDamage = state.damage || 0;
-  cameraShake *= Math.exp(-9 * dt);
-  camera.position.x += Math.sin(performance.now() * 0.041) * cameraShake;
-  camera.position.y += Math.cos(performance.now() * 0.037) * cameraShake * 0.45;
-  camera.lookAt(look);
-  const roll = THREE.MathUtils.clamp((state.roll || 0) * 0.35 + (state.yawRate || 0) * 0.015, -0.05, 0.05);
-  camera.rotateZ(roll);
-  const kick = getQuality().fovKick ? 5 * pace : 0;
-  const targetFov = 62 + kick;
-  camera.fov += (targetFov - camera.fov) * Math.min(1, 3 * dt);
+  const base = state.y || 0;
+  const y = Math.min(cameraCeiling(base), base + rig.height + Math.max(-1.25, Math.tan(pitch)*clearance));
+  target.y = reset ? y : camera.position.y + (y-camera.position.y)*(-Math.expm1(-12*dt));
+  camera.position.copy(target);
+  const lead = rig.lookAhead * .56;
+  camera.lookAt(state.x-dx*lead, base+1.08-Math.tan(pitch)*lead*.66, state.z-dz*lead);
+  const fov = (world.kind === "touge" && cameraMode === 0 ? 55 : 62)
+    + (getQuality().fovKick ? 2.4*pace : 0);
+  camera.fov += (fov-camera.fov)*(reset ? 1 : -Math.expm1(-3*dt));
   camera.updateProjectionMatrix();
 }
 
@@ -700,6 +631,14 @@ function updateScore(dt, crashed, clip) {
 }
 
 function updateEventHud(eventState) {
+  if(coach){
+    const [label,value,detail]=coach.view();
+    eventLabel.textContent=label;
+    eventProgressEl.textContent=value;
+    eventLapEl.textContent=detail;
+    eventClipsEl.textContent="Круг "+eventState.lap+" · "+Math.round(eventState.progress*100)+"%";
+    return;
+  }
   eventProgressEl.textContent = `${Math.round(eventState.progress * 100)}%`;
   eventLapEl.textContent = `Круг ${eventState.lap}`;
   eventClipsEl.textContent = `Клипы ${eventState.clips}`;
@@ -708,6 +647,8 @@ function updateEventHud(eventState) {
 function tick(now) {
   const dt = Math.max(0, Math.min(0.35, (now - lastTime) / 1000));
   lastTime = now;
+  lens.enabled=getQuality().name!=="low";
+  lens.uniforms.speed.value=0;
   if (garageTools.active) {
     garageTools.render(dt);
     requestAnimationFrame(tick);
@@ -745,11 +686,13 @@ function tick(now) {
       }
       const drifting = updateScore(h, result.crashed, eventState.lastClip);
       garageTools.update(state, h, score, eventState, remotes.list(), isDuel());
+      coach?.step(state,h,result.crashed);
       updateEventHud(eventState);
       if (eventState.finished) showFinish(eventState);
       fx.emit(state, drifting, h, raining());
     }
     audio.update(state, input.wet, dt);
+    state.wet = input.wet;
     syncVehicleMesh(mesh, state, dt);
     updateCamera(dt);
     if (net?.active) {
@@ -780,9 +723,9 @@ function tick(now) {
     }
   } else if (mesh?.group) {
     camera.position.set(
-      world.spawn.x + 7.6,
+      world.spawn.x - 4.9,
       Math.min((world.spawn.y || 0) + 3.05, cameraCeiling(world.spawn.y || 0)),
-      world.spawn.z - 8.2,
+      world.spawn.z - 5.1,
     );
     camera.lookAt(world.spawn.x, (world.spawn.y || 0) + 0.85, world.spawn.z);
     mesh.group.rotation.y = state.yaw + Math.sin(now * 0.0004) * 0.12;
@@ -810,6 +753,7 @@ function tick(now) {
   }
 
   fx.update(dt);
+  if(playing) lens.uniforms.speed.value=THREE.MathUtils.smoothstep(state.speed, 18, 53);
   updateRain(raining(), camera, dt, state.speed || 0, rainVisible());
   composer.render();
   requestAnimationFrame(tick);
@@ -952,7 +896,6 @@ touchEl.addEventListener("pointerdown", (event) => {
   }
   if (name === "camera" && playing) {
     cameraMode = (cameraMode + 1) % 3;
-    snapCamera();
     return;
   }
   if (name === "garage") {
@@ -986,6 +929,7 @@ window.addEventListener("keydown", (event) => {
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) {
     event.preventDefault();
   }
+  if(playing && event.code==="KeyH" && !event.repeat) hud.classList.toggle("hidden");
   keys.add(event.code);
   if (playing && !finished && !event.repeat && setup().manual) {
     if (event.code === "KeyE") shift(state, 1);
@@ -998,7 +942,6 @@ window.addEventListener("keydown", (event) => {
   }
   if (!event.repeat && event.code === "KeyC" && playing) {
     cameraMode = (cameraMode + 1) % 3;
-    snapCamera();
   }
   if (event.code === "Escape") showGarage();
 });

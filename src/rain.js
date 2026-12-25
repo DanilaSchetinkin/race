@@ -19,25 +19,22 @@ export function createRain(scene) {
   drops.visible = false;
   scene.add(drops);
   let road;
-  let sheen;
   let enabled = false;
   return function update(wet, camera, dt, speed = 0, particles = true) {
     if (wet !== enabled || (wet && !road?.parent)) {
       road = scene.getObjectByName("touge-asphalt");
-      sheen = scene.getObjectByName("touge-wet-sheen");
       if (road) {
-        road.material.roughness = wet ? 0.18 : 0.46;
+        road.material.userData.wet = wet;
         road.material.metalness = wet ? 0.2 : 0.08;
         road.material.color.setHex(wet ? 0x8ea0b4 : 0xd5dde6);
       }
-      if (sheen) sheen.visible = Boolean(wet);
     }
     enabled = wet;
     drops.visible = Boolean(wet && particles);
     if (!wet || !particles) return;
     const { x, y, z } = camera.position;
     const slant = 0.035 + Math.min(0.12, speed * 0.003);
-    const opacity = 0.22 + Math.min(0.16, speed * 0.004);
+    const opacity = 0.075 + Math.min(0.065, speed * 0.002);
     drops.material.opacity = opacity;
     for (let i = 0; i < points.length; i += 6) {
       points[i] = x + THREE.MathUtils.euclideanModulo(points[i] + 2 * dt - x + 20, 40) - 20;

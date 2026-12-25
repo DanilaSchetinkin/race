@@ -1,3 +1,6 @@
+import { passGate } from "./landmarks.js";
+import { addNightSky } from "./night.js";
+import { plantTrees, dressRoad, addCurveBoards } from "./mountain.js";
 import { reach } from "./contact.js";
 import { bounce } from "./physics.js";
 import * as THREE from "three";
@@ -8,7 +11,6 @@ import {
   makeRockMaps,
   makeTougeGroundMaps,
 } from "./materials.js";
-import { addTougeDistantScenery } from "./distantScenery.js";
 
 export const TOUGE_ROAD_HALF = 6.2;
 export const TOUGE_SAMPLE_COUNT = 320;
@@ -275,11 +277,12 @@ function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
       map: asphaltMaps.map,
       roughnessMap: asphaltMaps.roughnessMap,
       color: 0xd5dde6,
-      roughness: 0.46,
+      roughness: 0.76,
       metalness: 0.08,
     }),
   );
   road.name = "touge-asphalt";
+  dressRoad(road);
   road.receiveShadow = true;
   scene.add(road);
 }
@@ -345,17 +348,16 @@ function addGuardrails(scene, samples, roadHalf) {
   for (let i = 0; i < samples.length; i += 1) {
     const s = samples[i];
     const next = samples[(i + 1) % samples.length];
-    const dx = next.point.x - s.point.x;
-    const dz = next.point.z - s.point.z;
-    const dy = next.point.y - s.point.y;
-    const horiz = Math.hypot(dx, dz) || 1;
-    const len = Math.max(1.05, Math.hypot(horiz, dy) + 0.08);
-    const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-    const pitch = Math.atan2(dy, horiz);
-
     for (const side of [1, -1]) {
-      const pos = s.point.clone().addScaledVector(s.normal, side * (roadHalf + 0.58));
-      dummy.position.set(pos.x, s.point.y + 0.58, pos.z);
+      const offset=side*(roadHalf+.58);
+      const pos=s.point.clone().addScaledVector(s.normal,offset);
+      const end=next.point.clone().addScaledVector(next.normal,offset);
+      const delta=end.clone().sub(pos);
+      const yaw=Math.atan2(delta.x,delta.z);
+      const pitch=Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
+      const len=delta.length()+.045;
+      dummy.position.copy(pos).lerp(end,.5);
+      dummy.position.y+=.58;
       dummy.rotation.order = "YXZ";
       dummy.rotation.y = yaw;
       dummy.rotation.x = -pitch;
@@ -460,7 +462,7 @@ function addHillside(scene, samples, roadHalf) {
     roughness: 0.88,
     metalness: 0.04,
   });
-  const wallGeo = new THREE.BoxGeometry(1.1, 2.4, 1);
+  const wallGeo = new THREE.DodecahedronGeometry(1, 1);
   const walls = [];
   for (let i = 0; i < samples.length; i += 3) {
     const s = samples[i];
@@ -472,10 +474,11 @@ function addHillside(scene, samples, roadHalf) {
   const wallMesh = new THREE.InstancedMesh(wallGeo, rockMat, walls.length);
   const dummy = new THREE.Object3D();
   walls.forEach((wall, i) => {
-    const pos = wall.sample.point.clone().addScaledVector(wall.sample.normal, wall.inward * (roadHalf + 2.15));
+    const pos = wall.sample.point.clone().addScaledVector(wall.sample.normal, wall.inward * (roadHalf + 4.3));
     dummy.position.set(pos.x, wall.sample.point.y + 0.7, pos.z);
     dummy.rotation.set(0, Math.atan2(wall.sample.tangent.x, wall.sample.tangent.z), 0);
-    dummy.scale.set(1, 1, wall.len);
+    dummy.scale.set(3.1, 3.5 + 2*Math.sin(i*1.7), wall.len*.94);
+    dummy.rotation.z=.24*Math.sin(i*7);
     dummy.updateMatrix();
     wallMesh.setMatrixAt(i, dummy.matrix);
   });
@@ -486,10 +489,6 @@ function addHillside(scene, samples, roadHalf) {
 }
 
 function addTrees(scene, samples, roadHalf) {
-  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.22, 1.6, 6);
-  const crownGeo = new THREE.ConeGeometry(1.15, 3.1, 7);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3a2c20, roughness: 0.9 });
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0x2c4a34, roughness: 0.86 });
   const spots = [];
 
   for (let i = 0; i < samples.length; i += 7) {
@@ -504,25 +503,7 @@ function addTrees(scene, samples, roadHalf) {
     }
   }
 
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, spots.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, spots.length);
-  const dummy = new THREE.Object3D();
-  spots.forEach((spot, i) => {
-    dummy.position.set(spot.x, spot.y + 0.8 * spot.scale, spot.z);
-    dummy.scale.setScalar(spot.scale);
-    dummy.rotation.set(0, 0, 0);
-    dummy.updateMatrix();
-    trunks.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(spot.x, spot.y + 2.5 * spot.scale, spot.z);
-    dummy.updateMatrix();
-    crowns.setMatrixAt(i, dummy.matrix);
-  });
-  trunks.instanceMatrix.needsUpdate = true;
-  crowns.instanceMatrix.needsUpdate = true;
-  trunks.castShadow = true;
-  crowns.castShadow = true;
-  scene.add(trunks);
-  scene.add(crowns);
+  plantTrees(scene, spots);
 }
 
 function addRoadsideLamps(scene, samples, roadHalf) {
@@ -531,8 +512,8 @@ function addRoadsideLamps(scene, samples, roadHalf) {
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x4a515a, metalness: 0.4, roughness: 0.45 });
   const lampMat = new THREE.MeshStandardMaterial({
     color: 0xffe6bf,
-    emissive: 0xffd7a1,
-    emissiveIntensity: 1.15,
+    emissive: 0xffad59,
+    emissiveIntensity: 2.4,
     roughness: 0.32,
   });
 
@@ -544,11 +525,11 @@ function addRoadsideLamps(scene, samples, roadHalf) {
     while (turn > Math.PI) turn -= Math.PI * 2;
     while (turn < -Math.PI) turn += Math.PI * 2;
     const corner = Math.abs(turn) > 0.28;
-    if (!corner && i % 36 !== 8) continue;
+
     sites.push({ sample: a, corner, inner: turn > 0 ? -1 : 1 });
   }
 
-  sites.slice(0, 12).forEach((site, placed) => {
+  sites.forEach((site, placed) => {
     const s = site.sample;
     const side = site.corner ? site.inner : placed % 2 === 0 ? 1 : -1;
     const pos = s.point.clone().addScaledVector(s.normal, side * (roadHalf + 1.7));
@@ -559,10 +540,11 @@ function addRoadsideLamps(scene, samples, roadHalf) {
 
     const head = new THREE.Mesh(headGeo, lampMat);
     head.position.set(pos.x, s.point.y + 4.35, pos.z);
+    head.name="street-lamp";
     scene.add(head);
 
-    if (site.corner || placed % 2 === 0) {
-      const light = new THREE.PointLight(0xffe2b8, site.corner ? 22 : 16, 32, 2);
+    if (placed % 2 === 0) {
+      const light = new THREE.PointLight(0xffbf89, site.corner ? 54 : 42, 32, 2);
       light.position.set(pos.x, s.point.y + 4.2, pos.z);
       if (!site.corner) light.userData.nearOnly = true;
       scene.add(light);
@@ -704,39 +686,6 @@ function makeDrive(samples, roadHalf) {
   return { nearest, constrain, recover };
 }
 
-function addWetSheen(scene, samples, roadHalf) {
-  const geo = new THREE.PlaneGeometry(roadHalf * 0.72, 8.4);
-  geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0x8ea4b8,
-    transparent: true,
-    opacity: 0.028,
-    depthWrite: false,
-  });
-  const spots = [];
-  for (let i = 0; i < samples.length; i += 9) {
-    const s = samples[i];
-    spots.push({
-      x: s.point.x,
-      y: s.point.y + 0.055,
-      z: s.point.z,
-      yaw: Math.atan2(s.tangent.x, s.tangent.z),
-    });
-  }
-  const sheen = new THREE.InstancedMesh(geo, mat, spots.length);
-  const dummy = new THREE.Object3D();
-  spots.forEach((spot, index) => {
-    dummy.position.set(spot.x, spot.y, spot.z);
-    dummy.rotation.y = spot.yaw;
-    dummy.updateMatrix();
-    sheen.setMatrixAt(index, dummy.matrix);
-  });
-  sheen.instanceMatrix.needsUpdate = true;
-  sheen.name = "touge-wet-sheen";
-  sheen.visible = false;
-  scene.add(sheen);
-}
-
 function addNightLights(scene, samples) {
   scene.add(new THREE.HemisphereLight(0xc5d2ea, 0x243028, 1.08));
   const moon = new THREE.DirectionalLight(0xd5def0, 0.62);
@@ -781,10 +730,13 @@ export function createTougeWorld(scene) {
   addShoulders(scene, samples, roadHalf);
   addGuardrails(scene, samples, roadHalf);
   addTrees(scene, samples, roadHalf);
+  passGate(scene,samples[29],roadHalf);
   addRoadsideLamps(scene, samples, roadHalf);
   addRoadsideReflectors(scene, samples, roadHalf);
-  addWetSheen(scene, samples, roadHalf);
-  addTougeDistantScenery(scene, samples);
+  addCurveBoards(scene,samples,roadHalf);
+
+  const view = findSpawnSample(samples).tangent;
+  addNightSky(scene, Math.atan2(view.x, view.z));
   addCones(scene, driftZone.clipMarkers);
 
   const drive = makeDrive(samples, roadHalf);

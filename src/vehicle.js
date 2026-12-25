@@ -1,3 +1,4 @@
+import { contactShadow } from "./trackDetail.js";
 import * as THREE from "three";
 import { createCarMesh } from "./carMesh.js";
 import { createWheelRig } from "./wheelRig.js";
@@ -72,9 +73,10 @@ export function syncVehicleMesh(mesh, state, dt) {
   mesh.group.position.set(state.x, state.y || 0, state.z);
   mesh.group.rotation.set(state.roadPitch || 0, state.yaw, state.roadRoll || 0, "YXZ");
   if (!mesh.chassis) {
+    contactShadow(mesh.group,state.spec);
     mesh.chassis = new THREE.Group();
     for (const child of [...mesh.group.children]) {
-      if (!child.isSprite && !mesh.wheels?.includes(child)) mesh.chassis.add(child);
+      if (!child.isSprite && !child.userData.ground && !mesh.wheels?.includes(child)) mesh.chassis.add(child);
     }
     mesh.group.add(mesh.chassis);
   }
@@ -97,8 +99,10 @@ export function syncVehicleMesh(mesh, state, dt) {
   const tails = mesh.tails || mesh.group.userData.tails || collectTailMaterials(mesh.group);
   mesh.tails = tails;
   const brake = Math.max(state.brakePressure || 0, state.rearLocked ? 1 : 0, (state.damage || 0) * 0.2);
+  const reflection=mesh.group.userData.brakeReflection;
+  if(reflection) reflection.opacity=(.15+brake*.58)*(state.wet?1:.48);
   for (const material of tails) {
-    material.emissiveIntensity = 0.42 + brake * 1.55;
+    material.emissiveIntensity = 1.28 + brake * 2.6;
   }
 }
 

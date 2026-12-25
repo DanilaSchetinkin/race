@@ -1,3 +1,6 @@
+import { bridge } from "./landmarks.js";
+import { portStructures, roadFinish } from "./trackDetail.js";
+import { addNightSky } from "./night.js";
 ﻿import { reach } from "./contact.js";
 import { bounce } from "./physics.js";
 import * as THREE from 'three';
@@ -275,10 +278,11 @@ function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
       map: asphaltMaps.map,
       roughnessMap: asphaltMaps.roughnessMap,
       color: 0xd8dee8,
-      roughness: 0.48,
+      roughness: 0.95,
       metalness: 0.06,
     }),
   );
+  roadFinish(road,false);
   road.receiveShadow = true;
   scene.add(road);
 }
@@ -344,17 +348,16 @@ function addGuardrails(scene, samples, roadHalf) {
   for (let i = 0; i < samples.length; i += 1) {
     const s = samples[i];
     const next = samples[(i + 1) % samples.length];
-    const dx = next.point.x - s.point.x;
-    const dz = next.point.z - s.point.z;
-    const dy = next.point.y - s.point.y;
-    const horiz = Math.hypot(dx, dz) || 1;
-    const len = Math.max(1.05, Math.hypot(horiz, dy) + 0.08);
-    const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-    const pitch = Math.atan2(dy, horiz);
-
     for (const side of [1, -1]) {
-      const pos = s.point.clone().addScaledVector(s.normal, side * (roadHalf + 0.6));
-      dummy.position.set(pos.x, s.point.y + 0.58, pos.z);
+      const offset=side*(roadHalf+.6);
+      const pos=s.point.clone().addScaledVector(s.normal,offset);
+      const end=next.point.clone().addScaledVector(next.normal,offset);
+      const delta=end.clone().sub(pos);
+      const yaw=Math.atan2(delta.x,delta.z);
+      const pitch=Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
+      const len=delta.length()+.045;
+      dummy.position.copy(pos).lerp(end,.5);
+      dummy.position.y+=.58;
       dummy.rotation.order = 'YXZ';
       dummy.rotation.y = yaw;
       dummy.rotation.x = -pitch;
@@ -459,8 +462,8 @@ function addRoadsideLamps(scene, samples, roadHalf) {
     head.position.set(pos.x, s.point.y + 4.5, pos.z);
     scene.add(head);
 
-    if (placed % 3 === 0) {
-      const light = new THREE.PointLight(port ? 0xffc48a : 0xd7e6ff, port ? 16 : 14, 28, 2);
+    if (placed % 2 === 0) {
+      const light = new THREE.PointLight(port ? 0xffc48a : 0xd7e6ff, port ? 54 : 44, 28, 2);
       light.position.set(pos.x, s.point.y + 4.3, pos.z);
       if (placed % 6 !== 0) light.userData.nearOnly = true;
       scene.add(light);
@@ -661,10 +664,13 @@ export function createWanganWorld(scene) {
   addRoadsideLamps(scene, samples, roadHalf);
   addRoadsideReflectors(scene, samples, roadHalf);
   addWanganDistantScenery(scene, samples);
+  portStructures(scene,samples,roadHalf);
+  bridge(scene,samples,roadHalf);
   addCones(scene, clipMarkers);
 
   const drive = makeDrive(samples, roadHalf);
   const start = findSpawnSample(samples);
+  addNightSky(scene,Math.atan2(start.tangent.x,start.tangent.z),"wangan");
   const startLine = new THREE.Mesh(
     new THREE.PlaneGeometry(roadHalf * 2, 1.1),
     new THREE.MeshStandardMaterial({ color: 0xe4e0d4, roughness: 0.55, emissive: 0x2a2618, emissiveIntensity: 0.12 }),

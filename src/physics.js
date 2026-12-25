@@ -42,10 +42,15 @@ function integrate(s, input, dt, road) {
   const sin = Math.sin(s.yaw), cos = Math.cos(s.yaw);
   let long = s.vx * sin + s.vz * cos;
   let lat = s.vx * cos - s.vz * sin;
+  // Rotating a residual sideways velocity back into the chassis frame can
+  // produce a tiny positive component indefinitely. Only snap opposing motion.
+  if (input.brake && long > 0 && long < .025) long = 0;
+  if (input.throttle && long < 0 && long > -.025) long = 0;
+  if ((input.throttle || input.brake) && Math.abs(lat)<.025 && !long) lat=0;
   const hand = Boolean(input.handbrake);
   const steer = clamp(input.steer || 0, -1, 1);
   const braking = clamp(Number(input.brake || 0), 0, 1);
-  s.brakePressure = mix(s.brakePressure, braking, 1 - Math.exp(-32 * dt));
+  s.brakePressure = mix(s.brakePressure, s.reverse && long<0 ? clamp(input.throttle || 0,0,1) : braking, 1 - Math.exp(-32 * dt));
   s.camber = (input.tune?.camber ?? -1.5) * Math.PI / 180;
   s.toe = (input.tune?.toe ?? 0) * Math.PI / 180;
   s.damageEnabled = input.tune?.damage !== false;
@@ -73,15 +78,15 @@ function integrate(s, input, dt, road) {
   s.handTime = hand ? s.handTime + dt : 0;
 
   // Brake to rest before engaging reverse. The parking brake holds at rest.
-  if (!input.brake || hand || long > 0 || Math.abs(lat) > 1) s.reverseDelay = 0;
+  if (!input.brake || hand || long > 0 || (!s.reverse && Math.abs(lat) > 1)) s.reverseDelay = 0;
   if (s.burnout) {
     long = Math.sign(long) * Math.max(0, Math.abs(long) - brake * dt);
     s.reverseDelay = 0;
     s.rpm += (d.redline * .91 - s.rpm) * (1 - Math.exp(-8 * dt));
   } else if (input.brake) {
     if (long > 0) long = Math.max(0, long - brake * s.brakePressure * dt);
-    else if (!hand && Math.abs(lat) <= 1) {
-      s.reverseDelay += dt;
+    else if (!hand && (s.reverse || Math.abs(lat) <= 1)) {
+      s.reverseDelay = s.reverse ? .23 : Math.min(.23, s.reverseDelay + dt);
       if (s.reverseDelay >= 0.23) long -= 7 * braking * clamp(1 + long / 9, 0, 1) * dt;
     }
   } else if (input.throttle || gas > 0.001) {
@@ -138,8 +143,13 @@ function integrate(s, input, dt, road) {
 
   // Bicycle steering at parking speeds, progressively less lock at speed.
   const limit = mix(1, 0.55, smooth(10, 36, speed));
-  const lock = steer * mix(limit, 1, Math.max(counter, entry));
-  s.steerVisual = mix(s.steerVisual, lock, 1 - Math.exp(-(10 + counter * 7) * dt));
+  // On concrete soften the first steering tap, retain full countersteer
+  // and progressively unwind the front axle at deep drift angles.
+  const concrete = road === "parking" ? forward : 0;
+  const rescue = concrete * smooth(.57, 1.07, angle) * (1-counter) * (hand ? 0 : 1);
+  const lock = steer * mix(limit, 1, Math.max(counter, entry)) *
+    (1-.12*concrete*(1-entry)*(1-counter)-.48*rescue);
+  s.steerVisual = mix(s.steerVisual, lock, 1 - Math.exp(-(10 + counter * 7 - 2*concrete*(1-counter)*(1-entry)) * dt));
   const wheelbase = d.wheelbase;
   s.wheelAngle = s.steerVisual * tune.lock * Math.PI / 180;
   const turn = long * Math.tan(s.wheelAngle * 0.645) / wheelbase;
@@ -152,9 +162,9 @@ function integrate(s, input, dt, road) {
   const release = entry * (d.layout === "AWD" ? 0.98 : 0.78) + 0.58 * s.lift * forward;
   yaw *= 1 + rotation + release + s.kick * 0.78;
   let align = mix(1.65, 0.85 * car.holdAlign, hold);
-  align = mix(align, car.catchAlign, counter);
+  align = mix(align, car.catchAlign, counter) + .36*rescue;
   yaw -= Math.sin(slip) * car.yawFromSlip * align * (1 - entry * 0.8);
-  yaw += Math.sign(slip) * car.throttleYaw * hold * (1 - counter) *
+  yaw += Math.sign(slip) * car.throttleYaw * hold * (1 - counter) * (1-.42*rescue) *
     (1 + 0.24 * s.boost - 0.44 * s.frontShare);
   s.yawRate = mix(s.yawRate, clamp(yaw, -2.85, 2.85), 1 - Math.exp(-d.yawResponse * dt));
   s.yawRate *= smooth(0, 1.5, speed) ** (dt * 120);

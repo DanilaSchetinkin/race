@@ -4,8 +4,8 @@ const QUALITY = {
   low: {
     name: "low",
     pixelRatio: 1,
-    shadows: true,
-    bloom: true,
+    shadows: false,
+    bloom: false,
     bloomScale: 0.45,
     rain: false,
     distantLights: false,
@@ -50,9 +50,9 @@ export const MAP_LOOK = {
   touge: {
     exposure: 1.06,
     background: 0x05070d,
-    fogColor: 0x0c121a,
-    fogNear: 88,
-    fogFar: 350,
+    fogColor: 0x354661,
+    fogNear: 43,
+    fogFar: 235,
     bloom: 0.24,
     bloomRadius: 0.5,
     bloomThreshold: 0.88,

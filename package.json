@@ -7,12 +7,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test ./tests/chassis.test.js ./tests/driving.test.js ./tests/handling.test.js ./tests/laps.test.js ./tests/physics.test.js ./tests/scoring.test.js"
+    "test": "node --test ./tests/chase.test.js ./tests/chassis.test.js ./tests/driving.test.js ./tests/handling.test.js ./tests/laps.test.js ./tests/physics.test.js ./tests/scoring.test.js"
   },
   "devDependencies": {
     "vite": "^8.4.3"
   },
   "dependencies": {
+    "@rolldown/binding-win32-x64-msvc": "^1.5.1",
     "three": "^0.188.0",
     "trystero": "^0.27.0"
   }

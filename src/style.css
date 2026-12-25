@@ -881,3 +881,26 @@ h1 {
 @media (max-height:450px) {
   #race-info {top:auto;bottom:62px;left:50%;transform:translateX(-50%);max-width:185px;}
 }
+
+.hud .panel, .hud .drift-meter, #race-info, #radar {
+  background: linear-gradient(128deg, #0b101ce0, #090e1aaa);
+  border: 1px solid #d6e8ff40;
+  box-shadow: inset 0 1px #ffffff08, 0 5px 16px #0206142b;
+  border-radius: 14px;
+}
+.hud .mono { font-family: Arial, sans-serif; font-variant-numeric: tabular-nums; font-weight: 700; }
+.hud .label { color: #c7d0de; }
+.hud #combo, .hud #angle { color: #6de6f8; }
+.hud .meter-fill, #tach i { background: linear-gradient(90deg, #4ab5e8, #83faff); }
+.hud .hint kbd { border: 1px solid #ffffff3d; border-radius: 4px; background: #070a13; padding: 1px 4px; }
+@media (min-width: 721px) and (min-height: 531px) {
+  .hud .panel { min-width: 152px; padding: 12px 15px; }
+  .hud .event-panel { min-width: 154px; }
+  .hud .drift-meter { min-width: 240px; padding: 11px 14px; }
+  .hud .hint { max-width: 390px; line-height: 22px; }
+  #race-info { top: 154px; padding: 8px 12px; }
+  #radar { bottom: 86px; width: 144px; height:108px; }
+}
+@media (min-width:721px) and (max-width:970px) {
+  .hud-top:has(.party-hud:not(.hidden)) .panel { min-width: 0; width: 23%; padding: 8px; }
+}

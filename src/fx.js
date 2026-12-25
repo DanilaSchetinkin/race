@@ -39,22 +39,28 @@ export function createFx(scene) {
     smoke.push({ mesh: puff, life: 0, rise: 0.42 });
   }
 
-  const skids = [];
-  const skidGeo = new THREE.PlaneGeometry(0.36, 0.7);
-  skidGeo.rotateX(-Math.PI / 2);
-  for (let i = 0; i < 280; i += 1) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x05060a,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    const mark = new THREE.Mesh(skidGeo, mat);
-    mark.visible = false;
-    mark.userData.keep = true;
-    scene.add(mark);
-    skids.push({ mesh: mark, life: 0, maxLife: SKID_LIFE });
-  }
+  // One draw for all tyre ribbons. Each car maintains its own contact pair.
+  const limit = 320;
+  const skids = Array.from({length:limit},()=>({life:0,matrix:new THREE.Matrix4()}));
+  const skidGeo = new THREE.PlaneGeometry(.245,1);
+  skidGeo.rotateX(-Math.PI/2);
+  const fade = new THREE.InstancedBufferAttribute(new Float32Array(limit),1);
+  skidGeo.setAttribute("fade",fade);
+  const mat = new THREE.MeshBasicMaterial({color:0x03050a,transparent:true,depthWrite:false});
+  mat.onBeforeCompile = shader => {
+    shader.vertexShader = "attribute float fade; varying float skidFade;\n" +
+      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n skidFade=fade;");
+    shader.fragmentShader = "varying float skidFade;\n" +
+      shader.fragmentShader.replace("#include <opaque_fragment>", "diffuseColor.a*=skidFade;\n #include <opaque_fragment>");
+  };
+  const tracks = new THREE.InstancedMesh(skidGeo,mat,limit);
+  tracks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  tracks.frustumCulled=false;
+  tracks.userData.keep=true;
+  tracks.count=0;
+  scene.add(tracks);
+  const segment = new THREE.Object3D();
+  const previous = new WeakMap();
 
   const splashes = [];
   for (let i = 0; i < 28; i += 1) {
@@ -78,8 +84,18 @@ export function createFx(scene) {
   const timers = new WeakMap();
 
   return {
+    reset() {
+      for(const mark of skids) mark.life=0;
+      for(const item of [...smoke,...splashes]) {
+        item.life=0;
+        item.mesh.visible=false;
+      }
+      tracks.count=0;
+    },
     emit(state, drifting, dt, wet = false) {
-      if (!drifting && !state.burnout && !state.rearLocked) return;
+      const sliding=drifting || state.burnout || state.rearLocked;
+      if (!sliding) previous.delete(state);
+      if (!sliding && !(wet && state.speed>8)) return;
       if (state.speed < 1 && !state.burnout) return;
       const quality = getQuality();
       const skidTimer = (timers.get(state) || 0) + dt;
@@ -88,43 +104,57 @@ export function createFx(scene) {
       const rearZ = -length * 0.32;
       const offsets = [-width * 0.42, width * 0.42];
       const spin = Math.min(1.4, Math.abs(state.rearSpin || 0) + (state.rearLocked ? 0.7 : 0) + (state.burnout ? 0.8 : 0));
+      const last = previous.get(state);
+      const points=[];
       for (const ox of offsets) {
         const wx = state.x + Math.cos(state.yaw) * ox + Math.sin(state.yaw) * rearZ;
         const wz = state.z - Math.sin(state.yaw) * ox + Math.cos(state.yaw) * rearZ;
-        if (quality.fxScale > 0.6 || smokeIndex % 2 === 0) {
+        if (sliding && (quality.fxScale > 0.6 || skidTimer > .03)) {
           const puff = smoke[smokeIndex];
           smokeIndex = (smokeIndex + 1) % smoke.length;
-          puff.life = wet ? 0.34 : 0.52;
+          puff.life = puff.duration = wet ? .56 : 1.05;
+          puff.density = quality.fxScale * (wet ? .29 : .57) * (.68+spin*.32);
+          puff.drift = Math.sign(ox)*.67;
+          puff.mesh.material.rotation = smokeIndex*2.39;
           puff.rise = state.burnout ? 0.5 : 0.36;
           puff.mesh.visible = true;
           puff.mesh.position.set(wx, (state.y || 0) + 0.18, wz);
-          puff.mesh.scale.setScalar(0.24 + spin * 0.12);
+          puff.mesh.scale.setScalar(0.78 + spin * 0.42);
           puff.mesh.material.color.setHex(state.burnout ? 0xd8cfc0 : wet ? 0xb7c4cc : 0xc5cad2);
           puff.mesh.material.opacity = (wet ? 0.12 : 0.2) * quality.fxScale;
         }
 
-        if (skidTimer > 0.03) {
-          const mark = skids[skidIndex];
-          skidIndex = (skidIndex + 1) % skids.length;
-          mark.life = wet ? SKID_LIFE * 1.15 : SKID_LIFE;
-          mark.maxLife = mark.life;
-          mark.mesh.visible = true;
-          mark.mesh.position.set(wx, (state.y || 0) + 0.05, wz);
-          mark.mesh.rotation.set(state.roadPitch || 0, state.yaw - state.slip, state.roadRoll || 0, "YXZ");
-          mark.mesh.material.opacity = wet ? 0.7 : SKID_OPACITY;
-          mark.mesh.material.color.setHex(wet ? 0x0a1218 : 0x05060a);
+        if (sliding && skidTimer > .03) {
+          const y=(state.y||0)+.054-rearZ*Math.tan(state.roadPitch||0)+ox*Math.tan(state.roadRoll||0);
+          const old=last?.[points.length];
+          points.push({x:wx,y,z:wz});
+          if(old) {
+            const dx=wx-old.x, dz=wz-old.z, dy=y-old.y;
+            const distance=Math.hypot(dx,dz);
+            if(distance>.025 && distance<4 && Math.abs(dy)<1.2) {
+              const mark=skids[skidIndex];
+              skidIndex=(skidIndex+1)%limit;
+              mark.life=mark.duration=wet ? SKID_LIFE*.65 : SKID_LIFE;
+              segment.position.set((old.x+wx)/2,(old.y+y)/2,(old.z+wz)/2);
+              segment.rotation.set(-Math.atan2(dy,distance),Math.atan2(dx,dz),0,"YXZ");
+              segment.scale.z=Math.hypot(distance,dy)+.015;
+              segment.updateMatrix();
+              mark.matrix.copy(segment.matrix);
+            }
+          }
         }
 
-        if (wet && state.speed > 8 && spin > 0.25) {
+        if (wet && state.speed > 8 && skidTimer > .03) {
           const splash = splashes[splashIndex];
           splashIndex = (splashIndex + 1) % splashes.length;
           splash.life = 0.38;
           splash.mesh.visible = true;
           splash.mesh.position.set(wx, (state.y || 0) + 0.12, wz);
-          splash.mesh.scale.setScalar(0.18 + spin * 0.08);
+          splash.mesh.scale.setScalar(0.6 + Math.min(state.speed*.02,.68));
           splash.mesh.material.opacity = 0.28 * quality.fxScale;
         }
       }
+      if(points.length) previous.set(state,points);
       timers.set(state, skidTimer > 0.03 ? 0 : skidTimer);
     },
     update(dt) {
@@ -132,26 +162,28 @@ export function createFx(scene) {
         if (puff.life <= 0) continue;
         puff.life -= dt;
         puff.mesh.position.y += dt * puff.rise;
-        puff.mesh.scale.addScalar(dt * 0.32);
-        puff.mesh.material.opacity = Math.max(0, puff.life * 0.38);
+        puff.mesh.position.x += dt*puff.drift;
+        puff.mesh.scale.addScalar(dt * 2.45);
+        puff.mesh.material.opacity = Math.max(0, puff.life / puff.duration * puff.density);
         if (puff.life <= 0) puff.mesh.visible = false;
       }
+      let count=0;
       for (const mark of skids) {
-        if (mark.life <= 0) continue;
-        mark.life -= dt;
-        const t = Math.max(0, mark.life / mark.maxLife);
-        mark.mesh.material.opacity = SKID_OPACITY * t;
-        if (mark.life <= 0) {
-          mark.mesh.visible = false;
-          mark.mesh.material.opacity = 0;
-        }
+        if(mark.life<=0) continue;
+        mark.life-=dt;
+        if(mark.life<=0) continue;
+        tracks.setMatrixAt(count,mark.matrix);
+        fade.setX(count++,SKID_OPACITY*Math.min(1,mark.life/mark.duration*2));
       }
+      tracks.count=count;
+      tracks.visible=count>0;
+      if(count) tracks.instanceMatrix.needsUpdate=fade.needsUpdate=true;
       for (const splash of splashes) {
         if (splash.life <= 0) continue;
         splash.life -= dt;
         splash.mesh.position.y += dt * 0.55;
         splash.mesh.scale.addScalar(dt * 0.4);
-        splash.mesh.material.opacity = Math.max(0, splash.life * 0.7);
+        splash.mesh.material.opacity = Math.max(0, splash.life * getQuality().fxScale * .95);
         if (splash.life <= 0) splash.mesh.visible = false;
       }
     },

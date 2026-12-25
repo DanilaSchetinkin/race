@@ -1,3 +1,7 @@
+import { markCircuit } from "./parkingLine.js";
+import { overhead } from "./landmarks.js";
+import { garageLights, roadFinish } from "./trackDetail.js";
+import { addNightSky } from "./night.js";
 import { columnContact, reach } from "./contact.js";
 import { bounce } from "./physics.js";
 import * as THREE from "three";
@@ -169,6 +173,7 @@ function addRoadMesh(scene, samples, asphaltMaps) {
       metalness: 0.06,
     }),
   );
+  roadFinish(road,true);
   road.receiveShadow = true;
   scene.add(road);
 }
@@ -406,7 +411,7 @@ function addGarageShell(scene, samples) {
   const lampMat = new THREE.MeshStandardMaterial({
     color: 0xe8f3ff,
     emissive: 0xd7e8ff,
-    emissiveIntensity: 0.92,
+    emissiveIntensity: 1.65,
     roughness: 0.35,
   });
   const parapetMat = wallMat;
@@ -446,7 +451,7 @@ function addGarageShell(scene, samples) {
   const headerZGeo = new THREE.BoxGeometry(0.42, 0.38, GARAGE_D);
   const beamXGeo = new THREE.BoxGeometry(GARAGE_W - 2.4, 0.38, 0.42);
   const beamZGeo = new THREE.BoxGeometry(0.42, 0.38, GARAGE_D - 2.4);
-  const lampGeo = new THREE.BoxGeometry(2.6, 0.08, 0.2);
+  const lampGeo = new THREE.BoxGeometry(4.5, 0.08, 0.24);
 
   for (let floor = 0; floor < FLOOR_COUNT; floor += 1) {
     const y = floor * FLOOR_H;
@@ -463,7 +468,7 @@ function addGarageShell(scene, samples) {
 
     if (floor < FLOOR_COUNT - 1) {
       const ceilingY = y + FLOOR_H - 0.42;
-      for (let x = -48; x <= 48; x += 12) {
+      for (let x = -72; x <= 72; x += 12) {
         const beam = new THREE.Mesh(beamZGeo, beamMat);
         beam.position.set(x, ceilingY, 0);
         scene.add(beam);
@@ -476,7 +481,7 @@ function addGarageShell(scene, samples) {
     }
   }
 
-  for (let x = -48; x <= 48; x += 12) {
+  for (let x = -72; x <= 72; x += 12) {
     for (let z = -30; z <= 30; z += 10) {
       if (nearRoad(x, z, samples, ROAD_HALF + 1.35)) continue;
       const column = new THREE.Mesh(columnGeo, columnMat);
@@ -549,7 +554,7 @@ function addGarageShell(scene, samples) {
   for (let floor = 0; floor < FLOOR_COUNT; floor += 1) {
     const lampY = floor === FLOOR_COUNT - 1 ? floor * FLOOR_H + 4.6 : floor * FLOOR_H + FLOOR_H - 0.62;
     const lightY = lampY - 0.12;
-    const xs = [-36, -12, 12, 36];
+    const xs = [-72,-48,-24,0,24,48,72];
     const zs = floor === 1 ? [26, 16, 6] : [-26, -8];
     if (floor === 1) zs.push(34);
     else zs.push(-34);
@@ -564,7 +569,7 @@ function addGarageShell(scene, samples) {
 
     for (const x of [-28, 28]) {
       for (const z of [-18, 18]) {
-        const light = new THREE.PointLight(0xdde8ff, 18, 40, 2);
+        const light = new THREE.PointLight(floor===1 ? 0xffc78a : 0xc9e6ff, 32, 38, 2);
         light.position.set(x, lightY, z);
         if (x < 0) light.userData.nearOnly = true;
         scene.add(light);
@@ -708,7 +713,7 @@ function makeDrive(samples, columns) {
 
 export function createWorld(scene) {
   const curve = createDriftCurve();
-  const samples = sampleDriftCurve(curve, 520);
+  const samples = sampleDriftCurve(curve, 820);
   const driftZone = createDriftZone(samples, ROAD_HALF);
   const asphalt = makeAsphaltMaps("parking");
 
@@ -738,7 +743,11 @@ export function createWorld(scene) {
   scene.add(ground);
 
   const columns = addGarageShell(scene, samples);
+  garageLights(scene,columns,FLOOR_COUNT,FLOOR_H,GARAGE_W,GARAGE_D);
+  overhead(scene,FLOOR_COUNT,FLOOR_H,GARAGE_W,GARAGE_D);
+  addNightSky(scene,0,"parking");
   addRoadMesh(scene, samples, asphalt);
+  markCircuit(scene,samples);
   addRampBodies(scene, samples);
   addCurbsAndBarriers(scene, samples);
   addRampMarkings(scene, samples);
@@ -772,5 +781,6 @@ export function createWorld(scene) {
     columns,
     driftZone,
     kind: "parking",
+    recordId: "parking-circuit-2",
   };
 }

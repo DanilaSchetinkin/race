@@ -84,7 +84,7 @@ export function dashboard(s, bonus) {
   byId("gear").classList.toggle("upshift", setup().manual && s.rpm > s.spec.drive.redline * 0.91 && !s.reverse && s.gear < 6);
   byId("gear").classList.toggle("shifting", s.shiftTime > 0);
   const drive = s.spec.drive;
-  const status = s.burnout ? "Бернаут" : s.blip ? "Перегазовка" : s.kickTime > 0 ? "Сцепление" : s.rearLocked ? "Ручник" : s.limiter ? "Отсечка" : "";
+  const status = s.reverse ? "Задний ход" : s.reverseDelay > 0 ? "Включение R…" : s.burnout ? "Бернаут" : s.blip ? "Перегазовка" : s.kickTime > 0 ? "Сцепление" : s.rearLocked ? "Ручник" : s.limiter ? "Отсечка" : "";
   byId("drive-status").textContent = status || (drive.turbo ? "Наддув " + Math.round(100 * s.boost) + "%" :
     drive.layout === "AWD" ? "Перед " + Math.round(100 * s.frontShare) + "%" :
     "Газ " + Math.round(100 * s.throttle) + "%");

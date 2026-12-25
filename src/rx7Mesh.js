@@ -225,8 +225,8 @@ async function buildTemplate() {
 function addRx7Lights(group) {
   const tails = addCarLights(group, { length: 4.42, width: 1.98, glow: 0xffb347, headY: 0.58, tailY: 0.76 });
   group.userData.tails = tails;
-  const fill = new THREE.PointLight(0xffe2b8, 3.4, 7, 2);
-  fill.position.set(0, 1.1, 0);
+  const fill = new THREE.PointLight(0xffe2b8, 0.65, 5, 2);
+  fill.position.set(0, 1.9, 0.22);
   group.add(fill);
 }
 

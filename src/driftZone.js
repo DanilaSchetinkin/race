@@ -1,11 +1,11 @@
 import * as THREE from "three";
 
-export const PAD_WIDTH = 128;
+export const PAD_WIDTH = 184;
 export const PAD_DEPTH = 96;
 export const ROAD_HALF = 7.8;
 export const FLOOR_H = 6.0;
 export const FLOOR_COUNT = 3;
-export const GARAGE_W = 124;
+export const GARAGE_W = 180;
 export const GARAGE_D = 92;
 export const WALL_INSET = 1.15;
 export const COLUMN_SIZE = 0.78;
@@ -26,10 +26,10 @@ export function sampleIsRamp(sampleY, floorY = floorHeightFromY(sampleY)) {
 const SOUTH_Z = -34;
 const NORTH_Z = 34;
 const INNER_NORTH_Z = 16;
-export const EAST_UP_X = 51;
-export const EAST_DOWN_X = 33;
-export const WEST_UP_X = -51;
-export const WEST_DOWN_X = -33;
+export const EAST_UP_X = 79;
+export const EAST_DOWN_X = 61;
+export const WEST_UP_X = -79;
+export const WEST_DOWN_X = -61;
 export const CORNER_R = 16;
 export const RAMP_Z = 18;
 export const INNER_RAMP_Z = 0;
@@ -75,16 +75,6 @@ function cleanPoints(pts) {
   return cleaned;
 }
 
-function addSouthToEast(pts, y, fromWestX, toEastX, southZ, rampStartZ) {
-  const southWestX = fromWestX + CORNER_R;
-  const southEastX = toEastX - CORNER_R;
-  addLine(pts, southWestX, y, southZ, southEastX, y, southZ);
-  addArc(pts, southEastX, southZ + CORNER_R, CORNER_R, y, -Math.PI / 2, 0);
-  if (Math.abs(southZ + CORNER_R - rampStartZ) > 0.2) {
-    addLine(pts, toEastX, y, southZ + CORNER_R, toEastX, y, rampStartZ, 2.4);
-  }
-}
-
 function addNorthToWest(pts, y, fromEastX, toWestX, northZ, rampStartZ) {
   const northEastX = fromEastX - CORNER_R;
   const northWestX = toWestX + CORNER_R;
@@ -118,7 +108,15 @@ function buildControlPoints() {
   const y2 = FLOOR_H * 2;
 
   // Floor 1 south, climb the outer east ramp.
-  addSouthToEast(pts, y0, WEST_DOWN_X, EAST_UP_X, SOUTH_Z, -RAMP_Z);
+  // Three linked arcs around the infield. Tangents meet on the straights.
+  addLine(pts,-45,y0,-34,-28,y0,-34);
+  addArc(pts,-28,-18,16,y0,-Math.PI/2,0);
+  addLine(pts,-12,y0,-18,-12,y0,9);
+  addArc(pts,5,9,17,y0,Math.PI,0);
+  addLine(pts,22,y0,9,22,y0,-18);
+  addArc(pts,38,-18,16,y0,Math.PI,1.5*Math.PI);
+  addLine(pts,38,y0,-34,63,y0,-34);
+  addArc(pts,63,-18,16,y0,-Math.PI/2,0);
   addEastRamp(pts, y0, y1, EAST_UP_X, -RAMP_Z, RAMP_Z, NORTH_Z);
 
   // Floor 2 outer north, climb the outer west ramp.
@@ -126,11 +124,20 @@ function buildControlPoints() {
   addWestRamp(pts, y1, y2, WEST_UP_X, RAMP_Z, -RAMP_Z, SOUTH_Z);
 
   // Floor 3 south, descend the inner east ramp onto the inner north lane.
-  addSouthToEast(pts, y2, WEST_UP_X, EAST_DOWN_X, SOUTH_Z, -RAMP_Z);
+  // Rooftop sweeper, returning to the tangent at the downhill turn.
+  for(let i=0;i<48;i++){
+    const t=i/48;
+    pts.push([-63+108*t,y2,-34+40*Math.sin(Math.PI*t)**2]);
+  }
+  addArc(pts,45,-18,16,y2,-Math.PI/2,0);
   addEastRamp(pts, y2, y1, EAST_DOWN_X, -RAMP_Z, INNER_RAMP_Z, INNER_NORTH_Z);
 
   // Floor 2 inner north, descend the inner west ramp back to the start.
-  addNorthToWest(pts, y1, EAST_DOWN_X, WEST_DOWN_X, INNER_NORTH_Z, INNER_RAMP_Z);
+  for(let i=0;i<40;i++){
+    const t=i/40;
+    pts.push([45-90*t,y1,16-26*Math.sin(Math.PI*t)**2]);
+  }
+  addArc(pts,-45,0,16,y1,Math.PI/2,Math.PI);
   addWestRamp(pts, y1, y0, WEST_DOWN_X, INNER_RAMP_Z, -RAMP_Z, SOUTH_Z);
 
   return cleanPoints(pts);
@@ -214,9 +221,10 @@ function clipMarkersFromSamples(samples, roadHalf) {
   const markers = [];
   for (let i = 0; i < samples.length; i += 5) {
     const sample = samples[i];
-    const inCorner = Math.abs(sample.point.x) > 30 && Math.abs(sample.point.z) > 14;
-    if (!inCorner) continue;
-    const inner = sample.point.clone().addScaledVector(sample.normal, roadHalf - 1.15);
+    const ahead=samples[(i+5)%samples.length].tangent;
+    const turn=ahead.dot(sample.normal);
+    if(Math.abs(turn)<.18 || sampleIsRamp(sample.point.y)) continue;
+    const inner=sample.point.clone().addScaledVector(sample.normal,Math.sign(turn)*(roadHalf-1.15));
     markers.push({ x: inner.x, y: sample.point.y, z: inner.z });
   }
   return markers;
@@ -230,7 +238,7 @@ export function findSpawnSample(samples) {
     if (sample.point.y > 0.45 || sample.point.z > -28) continue;
     if (sample.tangent.x < 0.55) continue;
     const headingError = Math.abs(Math.atan2(sample.tangent.x, sample.tangent.z) - Math.PI / 2);
-    const score = headingError * 10 + Math.abs(sample.point.x + 18) * 0.05;
+    const score = headingError * 10 + Math.abs(sample.point.x + 45) * 0.05;
     if (score < bestScore) {
       bestScore = score;
       best = i;

@@ -24,84 +24,36 @@ function addDistantLights(scene, spots, color) {
   addInstanced(scene, geo, mat, spots);
 }
 
-export function addTougeDistantScenery(scene, samples) {
-  const ridgeMat = new THREE.MeshBasicMaterial({ color: 0x10161c });
-  const ridgeFar = new THREE.MeshBasicMaterial({ color: 0x0b1016 });
-  const ridges = [];
-  const farRidges = [];
-  for (let i = 0; i < 18; i += 1) {
-    const a = (i / 18) * Math.PI * 2;
-    ridges.push({
-      x: Math.sin(a) * 210 - 40,
-      y: 8 + (i % 5) * 3.4,
-      z: Math.cos(a) * 230 - 80,
-      sx: 28 + (i % 4) * 8,
-      sy: 18 + (i % 3) * 6,
-      sz: 16,
-      yaw: a,
-    });
-    farRidges.push({
-      x: Math.sin(a + 0.2) * 310 - 40,
-      y: 4 + (i % 4) * 4,
-      z: Math.cos(a + 0.2) * 330 - 80,
-      sx: 46,
-      sy: 26 + (i % 3) * 8,
-      sz: 18,
-      yaw: a,
-    });
-  }
-  addInstanced(scene, new THREE.ConeGeometry(1, 1, 5), ridgeMat, ridges);
-  addInstanced(scene, new THREE.ConeGeometry(1, 1, 5), ridgeFar, farRidges);
-
-  const valley = [];
-  for (let i = 0; i < samples.length; i += 28) {
-    const s = samples[i];
-    valley.push({
-      x: s.point.x + s.normal.x * 78,
-      y: s.point.y - 10,
-      z: s.point.z + s.normal.z * 78,
-    });
-  }
-  addDistantLights(scene, valley, 0xffc98a);
-
-  const trees = [];
-  for (let i = 0; i < samples.length; i += 11) {
-    const s = samples[i];
-    const side = i % 2 === 0 ? 1 : -1;
-    trees.push({
-      x: s.point.x + s.normal.x * side * 28,
-      y: s.point.y + 3.2,
-      z: s.point.z + s.normal.z * side * 28,
-      sy: 1.4 + (i % 4) * 0.15,
-      sx: 1.1,
-      sz: 1.1,
-    });
-  }
-  addInstanced(
-    scene,
-    new THREE.ConeGeometry(1.4, 5.2, 6),
-    new THREE.MeshBasicMaterial({ color: 0x132018 }),
-    trees,
-  );
-}
-
 export function addWanganDistantScenery(scene, samples) {
   const craneMat = new THREE.MeshBasicMaterial({ color: 0x1a222c });
-  const buildingMat = new THREE.MeshBasicMaterial({ color: 0x121820 });
+  const facade = document.createElement("canvas");
+  facade.width = 128;
+  facade.height = 192;
+  const g = facade.getContext("2d");
+  g.fillStyle = "#182037";
+  g.fillRect(0, 0, 128, 192);
+  for (let i=0; i<128; i++) {
+    if (Math.sin(i*53.1)<0) continue;
+    g.fillStyle = i%4 ? "#758ca8" : "#f6b985";
+    g.fillRect(4+i%8*16, 5+Math.floor(i/8)*12, 8, 4);
+  }
+  const map = new THREE.CanvasTexture(facade);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const buildingMat = new THREE.MeshBasicMaterial({ map });
   const cranes = [];
   const buildings = [];
   const stacks = [];
   for (let i = 0; i < 8; i += 1) {
-    cranes.push({ x: -150 + i * 18, y: 18, z: -210, sy: 28, sx: 1.4, sz: 1.4 });
+    cranes.push({ x: -150 + i * 18, y: 10, z: -210, sy: 40, sx: 1.4, sz: 1.4 });
     cranes.push({ x: -146 + i * 18, y: 30, z: -210, sx: 16, sy: 1.1, sz: 1.1, yaw: 0.2 });
   }
   for (let i = 0; i < 14; i += 1) {
     buildings.push({
       x: -180 + i * 26,
-      y: 6 + (i % 3) * 2,
+      y: 1 + (i % 4) * 1.5,
       z: 190,
       sx: 16,
-      sy: 10 + (i % 4) * 3,
+      sy: 22 + (i % 4) * 3,
       sz: 12,
     });
   }
@@ -133,9 +85,9 @@ export function addWanganDistantScenery(scene, samples) {
     const s = samples[i];
     masts.push({
       x: s.point.x + s.normal.x * 22,
-      y: s.point.y + 9,
+      y: (s.point.y + 8) / 2,
       z: s.point.z + s.normal.z * 22,
-      sy: 18,
+      sy: s.point.y + 28,
       sx: 0.35,
       sz: 0.35,
     });

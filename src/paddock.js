@@ -49,7 +49,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
     spec = car;
     track = world;
     rain = wet;
-    recordKey = [car.id, world.kind, wet ? "wet" : "dry"].join(".");
+    recordKey = [car.id, world.recordId || world.kind, wet ? "wet" : "dry"].join(".");
     record = read(recordKey, {});
     el("best").textContent = (record.time ? "Круг " + format(record.time) : "Круг ещё не пройден") +
       " · Лучший счёт " + (record.score || 0);

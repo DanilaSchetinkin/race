@@ -108,3 +108,23 @@ test("standard gamepad has stick and trigger deadzones and proportional pedals",
   const s = run(make("rx7"), 140);
   assert.ok(run({ ...s }, 30, { brake: 0.4 }).speed > run({ ...s }, 30, { brake: 1 }).speed);
 });
+
+import { createCoach } from "../src/coach.js";
+test("parking coach requires a powered arc and a sustained opposite slide",()=>{
+  for(const hz of [30,60,120]){
+    const coach=createCoach();
+    const run=(angle,seconds,throttle=1)=>{
+      for(let i=0;i<seconds*hz;i++)coach.step({speed:15,slip:angle,throttle},1/hz,false);
+    };
+    run(.5,.3,0);
+    assert.equal(coach.view()[0],"Удержи газом");
+    coach.step({speed:15,slip:.5},1/hz,true);
+    assert.equal(coach.view()[0],"Вход в занос");
+    run(.5,.8);
+    assert.equal(coach.view()[0],"Смени сторону");
+    run(0,1.4);
+    assert.equal(coach.view()[0],"Вход в занос");
+    run(.5,.8);run(0,.15);run(-.5,.4);
+    assert.deepEqual(coach.view(),["Связка готова","54 → 54 км/ч","Средний угол 29°"]);
+  }
+});

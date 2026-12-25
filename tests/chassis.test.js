@@ -76,10 +76,17 @@ test("both cars leave independent pairs of tyre tracks",()=>{
   const scene=new Scene(),fx=createFx(scene);
   delete globalThis.document;
   const cars=[-10,10].map(x=>({...make(),x,speed:12}));
-  for(let n=0;n<60;n++){
-    for(const s of cars)fx.emit(s,true,1/60);
+  for(let n=0;n<62;n++){
+    for(const s of cars){s.z+=s.speed/60;fx.emit(s,true,1/60);}
     fx.update(1/60);
   }
-  const counts=[-1,1].map(n=>scene.children.filter(m=>m.isMesh&&m.visible&&m.position.x*n>0).length);
+  const tracks=scene.children.find(m=>m.isInstancedMesh);
+  assert.ok(tracks.visible);
+  const counts=[0,0];
+  for(let i=0;i<tracks.count;i++){
+    const x=tracks.instanceMatrix.array[i*16+12];
+    assert.ok(Math.abs(Math.abs(x)-10)<1.5);
+    counts[Number(x>0)]++;
+  }
   assert.deepEqual(counts,[60,60]);
 });
