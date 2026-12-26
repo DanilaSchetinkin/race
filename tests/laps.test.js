@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene } from "three";
 import { createWorld } from "../src/world.js";
-import { createTougeWorld } from "../src/touge.js";
+import { createTougeWorld, hairpinCourse } from "../src/touge.js";
 import { createWanganWorld } from "../src/wangan.js";
 import { createLapEvent } from "../src/events.js";
 import { CARS } from "../src/cars.js";
@@ -14,6 +14,65 @@ const ctx = new Proxy({}, {
   get: (_, key) => key === "createLinearGradient" || key === "createRadialGradient"
     ? () => gradient : () => {},
 });
+
+test("S15 links the two uphill hairpins on digital inputs and finishes only the sector", () => {
+  const scene = new Scene();
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  let world;
+  try { world = createTougeWorld(scene); }
+  finally { delete globalThis.document; }
+  const road = scene.getObjectByName("touge-asphalt").geometry;
+  const { uv, bend } = road.attributes;
+  assert.equal(uv.count, bend.count);
+  assert.ok(bend.array.every(Number.isFinite));
+  const stride = uv.count / (world.samples.length + 1);
+  assert.ok(bend.getX(80 * stride) > .3 && bend.getX(114 * stride) < -.3);
+  // The closing triangle should tile at the same scale as every other one.
+  for (let i=0; i<road.index.count; i+=3) {
+    const v = [0,1,2].map(j=>uv.getY(road.index.getX(i+j)));
+    assert.ok(Math.max(...v)-Math.min(...v)<.2);
+  }
+  const sector = hairpinCourse(world);
+  const event = createLapEvent(sector);
+  const lap = createLapEvent(world);
+  assert.notDeepEqual(sector.spawn, world.spawn);
+  assert.notEqual(sector.recordId, world.recordId);
+  const car = CARS.find(c=>c.id === "s15");
+  const state = createVehicleState(car,sector.spawn);
+  const angles = [];
+  function drive(ticks, steer, throttle, handbrake = false) {
+    for (let i=0; i<ticks; i++) {
+      const {crashed,onRoad} = stepVehicle(state,{steer,throttle,handbrake},1/60,world);
+      assert.ok(!crashed && onRoad);
+      lap.update(state,crashed,1/60);
+      event.update(state,crashed,1/60);
+    }
+    angles.push(state.slip * 180/Math.PI);
+  }
+  const partial = car.drive.arcThrottle;
+  drive(110,0,1);
+  drive(12,1,1,true);
+  drive(98,1,partial);
+  drive(79,0,1);
+  drive(16,-1,0);
+  drive(21,0,1);
+  drive(10,-1,1,true);
+  drive(95,-1,partial);
+  drive(78,0,1);
+  drive(11,1,0);
+  drive(34,0,1);
+  assert.ok(angles[1]>12 && angles[2]>45 && angles[3]>30);
+  assert.ok(Math.abs(angles[4])<5 && angles[7]<-45 && angles[8]<-30);
+  assert.ok(Math.abs(angles.at(-1))<5);
+  assert.ok(!event.snapshot().finished);
+  drive(10,0,1);
+  assert.ok(event.snapshot().finished && !lap.snapshot().finished);
+  assert.equal(event.snapshot().progress,1);
+  event.reset();
+  assert.equal(event.snapshot().progress,0);
+  assert.ok(!event.update(sector.sector.finish,false,1/60).finished);
+});
+
 for (const create of [createWorld, createTougeWorld, createWanganWorld]) {
   test(create.name + " supports a complete lap in every car", () => {
     globalThis.document = { createElement: () => ({ getContext: () => ctx }) };

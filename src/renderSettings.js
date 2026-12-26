@@ -50,12 +50,12 @@ export const MAP_LOOK = {
   touge: {
     exposure: 1.06,
     background: 0x05070d,
-    fogColor: 0x354661,
-    fogNear: 43,
-    fogFar: 235,
-    bloom: 0.24,
-    bloomRadius: 0.5,
-    bloomThreshold: 0.88,
+    fogColor: 0x3e516b,
+    fogNear: 19,
+    fogFar: 162,
+    bloom: 0.245,
+    bloomRadius: 0.54,
+    bloomThreshold: 0.80,
   },
   wangan: {
     exposure: 0.98,

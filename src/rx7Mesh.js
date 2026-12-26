@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { loadModel } from "./loadModel.js";
 import { createWheelRig } from "./wheelRig.js";
 import { addCarLights } from "./carLights.js";
 
@@ -212,8 +212,7 @@ function orientAndScale(model) {
 }
 
 async function buildTemplate() {
-  const loader = new GLTFLoader().setPath(MODEL_PATH);
-  const gltf = await loader.loadAsync("rx7.glb");
+  const gltf = await loadModel(MODEL_PATH + "rx7.glb");
   const model = gltf.scene;
   prepareMaterials(model);
   const pivots = attachWheelPivots(model);
@@ -223,9 +222,35 @@ async function buildTemplate() {
 }
 
 function addRx7Lights(group) {
-  const tails = addCarLights(group, { length: 4.42, width: 1.98, glow: 0xffb347, headY: 0.58, tailY: 0.76 });
+  const tails = addCarLights(group, { length: 4.42, width: 1.98, glow: 0xffb347, headY: 0.58, tailY: 0.76 }, true);
+  group.traverse(o=>{
+    if(!o.isMesh)return;
+    const name=o.material.name;
+    if(name==="rx7_kit00_brake01" || name==="glass0" || name==="chrome_lake__sp01"){
+      o.material=new THREE.MeshStandardMaterial({color:0x870415,emissive:0xff0818,emissiveIntensity:.65,roughness:.22,side:THREE.DoubleSide});
+      tails.push(o.material);
+    } else if(name.startsWith("hdlightbulbs") || name==="glass"){
+      o.material=new THREE.MeshStandardMaterial({color:0xd9edff,emissive:0x9acfff,emissiveIntensity:1.55});
+    } else if(name==="HL_glss"){
+      o.material=o.material.clone();
+      Object.assign(o.material,{transparent:true,opacity:.32,depthWrite:false});
+    } else if(name.startsWith("window_glass")){
+      o.material=o.material.clone();
+      o.material.color.setHex(0x182338);
+      o.material.opacity=.85;
+    }
+  });
+  for(const side of [-1,1]){
+    for (const [x,z] of [[.5,1.885],[.61,1.856],[.708,1.805]]) {
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(.031,.005,6,28),
+        new THREE.MeshStandardMaterial({emissive:0xd9eeff,emissiveIntensity:1.55}));
+      ring.position.set(x*side,.59,z);
+      ring.rotation.y=side*(x-.36)*1.6;
+      group.add(ring);
+    }
+  }
   group.userData.tails = tails;
-  const fill = new THREE.PointLight(0xffe2b8, 0.65, 5, 2);
+  const fill = new THREE.PointLight(0xffe2b8, 0.12, 5, 2);
   fill.position.set(0, 1.9, 0.22);
   group.add(fill);
 }

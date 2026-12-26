@@ -33,12 +33,18 @@ export function createChain() {
       lastYaw = car.yaw;
     }
     const drifting = !crashed && car.speed > 8 && angle > 0.16 && angle < 1.15;
-    let points = 0;
+    const wasActive = duration > 0;
+    const previousCombo = combo;
+    const precise = drifting && angle >= 0.28 && angle <= 0.9;
+    let points = 0, anglePoints = 0, transitionPoints = 0, clipPoints = 0;
+    let reason = "";
     const rewards = [];
     if (crashed) {
+      if (wasActive) reason = "Удар";
       if (combo > 1) rewards.push("Удар · серия сброшена");
       reset();
     } else if (repeated) {
+      if (wasActive) reason = "Разворот";
       direction = candidate = held = duration = 0;
       combo = 1;
       rewards.push("Смени траекторию");
@@ -47,14 +53,16 @@ export function createChain() {
       gap = 0;
       combo = Math.min(5, 1 + Math.floor(duration / 1.4));
       points = car.speed * angle * combo * dt * 18 * (1 + tandem);
+      anglePoints = points;
       // Confirm both sides of a transition. Brief steering taps don't count.
-      const side = angle >= 0.28 && angle <= 0.9 ? Math.sign(car.slip) : 0;
+      const side = precise ? Math.sign(car.slip) : 0;
       if (side !== candidate) held = 0;
       candidate = side;
       held += dt;
       if (side && held >= 0.3) {
         if (direction && direction !== side) {
-          points += 250 * combo;
+          transitionPoints = 250 * combo;
+          points += transitionPoints;
           rewards.push("Перекладка +" + 250 * combo);
         }
         direction = side;
@@ -63,13 +71,15 @@ export function createChain() {
       candidate = held = 0;
       gap += dt;
       if (gap >= 0.8 || angle >= 1.15 || car.speed < 3) {
+        if (wasActive) reason = angle >= 1.15 ? "Слишком большой угол" :
+          car.speed <= 8 ? "Малая скорость" : "Долго по прямой";
         direction = duration = 0;
         combo = 1;
       }
     }
     if (clip && !crashed && !repeated) {
-      const precise = drifting && angle >= 0.28 && angle <= 0.9;
       const amount = (precise ? 360 : 180) * combo;
+      clipPoints = amount;
       points += amount;
       rewards.push((precise ? "Клип в заносе +" : "Клип +") + amount);
     }
@@ -77,7 +87,13 @@ export function createChain() {
       message = rewards.join(" · ");
       visible = 1.25;
     }
-    const result = { points, combo, drifting, message: visible > 0 ? message : "" };
+    const zone = angle >= 1.15 ? "over" : !drifting || repeated ? "idle" : precise ? "precise" : "score";
+    const result = {
+      points, combo, drifting, message: visible > 0 ? message : "",
+      anglePoints, transitionPoints, clipPoints, reason, zone,
+      comboUp: combo > previousCombo,
+      hold: duration > 0 ? Math.max(0, .8 - gap) : 0,
+    };
     visible -= dt;
     return result;
   }

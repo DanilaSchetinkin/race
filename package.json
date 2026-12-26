@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test ./tests/chase.test.js ./tests/chassis.test.js ./tests/driving.test.js ./tests/handling.test.js ./tests/laps.test.js ./tests/net.test.js ./tests/physics.test.js ./tests/scoring.test.js"
+    "test": "node --test ./tests/audio.test.js ./tests/chase.test.js ./tests/chassis.test.js ./tests/driving.test.js ./tests/handling.test.js ./tests/laps.test.js ./tests/models.test.js ./tests/net.test.js ./tests/physics.test.js ./tests/scoring.test.js"
   },
   "devDependencies": {
     "vite": "^8.4.3"

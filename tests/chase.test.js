@@ -66,3 +66,50 @@ test("linked drifts damp sudden direction changes in all six cars", () => {
     console.log(spec.name,"peak degrees/frame travel vs camera", (rawPeak*180/Math.PI).toFixed(2), (peak*180/Math.PI).toFixed(2));
   }
 });
+
+import { Object3D, PerspectiveCamera, Vector3 } from "three";
+import { DRIVER, createDriverView, nextCamera } from "../src/driverView.js";
+
+test("C cycles through the driver seat and every chase distance",()=>{
+  let mode=0;
+  for (const expected of [DRIVER,1,2,0]) {
+    mode=nextCamera(mode,true);
+    assert.equal(mode,expected);
+  }
+  assert.equal(nextCamera(0,false),1);
+});
+
+test("driver seat tracks chassis pitch and yaw without slipping or flipping in reverse",()=>{
+  const rig = new Object3D(), camera = new PerspectiveCamera(60,16/9,.1,2000);
+  const step = createDriverView();
+  rig.position.set(132,12,-9);
+  rig.rotation.set(.16,Math.PI-.001,.08,"YXZ");
+  const state={yaw:rig.rotation.y,vx:0,vz:-10};
+  step(camera,rig,state,0,true,false);
+  const local=rig.worldToLocal(camera.position.clone());
+  assert.ok(local.distanceTo(new Vector3(-.356,1.123,-.262))<1e-6);
+  const initial=camera.quaternion.clone();
+  step(camera,rig,{...state,vz:6},.1,false,false);
+  assert.ok(camera.quaternion.angleTo(initial)<.002);
+  assert.ok(camera.near<.1);
+  step(camera,rig,state,.016,false,true);
+  assert.ok(camera.quaternion.angleTo(initial)>3);
+});
+
+test("drift glance converges smoothly at different frame rates",()=>{
+  const results=[];
+  for(const hz of [30,60,120]){
+    const rig=new Object3D(), camera=new PerspectiveCamera();
+    const step=createDriverView();
+    step(camera,rig,{yaw:0},0,true,false);
+    const start=camera.quaternion.clone();
+    for(let i=0;i<hz;i++){
+      const before=camera.quaternion.clone();
+      step(camera,rig,{yaw:0,vx:20,vz:10},1/hz,false,false);
+      assert.ok(camera.quaternion.angleTo(before)<.04);
+    }
+    results.push(camera.quaternion.angleTo(start));
+  }
+  assert.ok(results[0]>.19 && results[0]<.22);
+  assert.ok(Math.max(...results)-Math.min(...results)<1e-6);
+});

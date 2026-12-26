@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { makeHeadPaint, makeTailPaint } from "./materials.js";
 
-export function addCarLights(group, spec) {
+export function addCarLights(group, spec, ownLamps = false) {
   const length = spec.length || 4.4;
   const width = spec.width || 1.9;
   const headMat = makeHeadPaint();
   const tailMat = makeTailPaint();
   const tails = [];
-  for (const x of [-width * 0.3, width * 0.3]) {
+  if (!ownLamps) for (const x of [-width * 0.3, width * 0.3]) {
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.077, 0.06), headMat);
     head.position.set(x, spec.headY ?? 0.5, spec.headZ ?? length * 0.48);
     group.add(head);

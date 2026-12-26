@@ -33,7 +33,7 @@
   min-height:0; max-height:none; gap:7px; overflow:visible;
 }
 #garage #map-list { grid-template-columns:repeat(3,minmax(0,1fr)) }
-#garage #mode-list [data-mode=duel] {grid-column:1/-1}
+#garage #mode-list :is([data-mode=duel],[data-mode=hairpins]) {grid-column:1/-1}
 #garage .map-option, #garage .car-option {
   min-width:0; display:flex; align-items:center; justify-content:center;
   gap:10px; padding:8px 6px; border-radius:9px; border:1px solid #344357;

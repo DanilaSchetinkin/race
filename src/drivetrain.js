@@ -107,3 +107,18 @@ export function tandemQuality(car, partner) {
     Math.max(0, 1 - Math.abs(car.speed - partner.speed) / 10);
 }
 
+
+// Explain an already zero result without applying another multiplier.
+export function tandemReason(car, partner) {
+  if (!partner) return "Нет партнёра";
+  if (Math.abs(car.y-partner.y) >= 1.4) return "Другой этаж";
+  const distance = Math.hypot(car.x-partner.x,car.z-partner.z);
+  if (distance < 2.3) return "Слишком близко";
+  if (distance >= 14) return "Далеко";
+  if (Math.cos(car.yaw-partner.yaw) < .8) return "Разный курс";
+  if (![car,partner].every(c => c.speed>8 && Math.abs(c.slip)>.16 && Math.abs(c.slip)<1.15))
+    return "Нет общего заноса";
+  if (car.slip*partner.slip<=0 || Math.abs(car.slip-partner.slip)>=.55) return "Разный угол";
+  if (Math.abs(car.speed-partner.speed)>=10) return "Разная скорость";
+  return "Нет общего заноса";
+}

@@ -81,7 +81,8 @@ export function makeAsphaltMaps(profile = "parking") {
   ctx.fillRect(0, 0, 22, size);
   ctx.fillRect(size - 22, 0, 22, size);
 
-  if (profile !== "parking") {
+  // The pass paints its lines in metres, after the asphalt texture repeats.
+  if (profile !== "parking" && profile !== "touge") {
     ctx.strokeStyle = profile === "wangan" ? "rgba(230, 210, 140, 0.48)" : "rgba(214, 196, 132, 0.44)";
     ctx.lineWidth = profile === "wangan" ? 6 : 7;
     ctx.setLineDash([32, 24]);

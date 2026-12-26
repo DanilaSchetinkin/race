@@ -22,6 +22,8 @@
           <div id="score" class="mono big">0</div>
           <div id="tandem" hidden></div>
           <div id="combo" class="combo">Комбо x1</div>
+          <div class="chain-track"><i id="chain-hold"></i></div>
+          <div id="reward" aria-live="polite"></div>
         </div>
         <div class="panel event-panel">
           <div class="label" id="event-label">Круг в заносе</div>
@@ -49,12 +51,15 @@
 
       <div id="race-info"><b id="clock"></b><span id="tyres"></span><span id="duel"></span></div>
       <canvas id="radar" width="320" height="240"></canvas>
-      <div id="reward"></div>
+
       <div class="hud-bottom">
         <div id="drift-meter" class="drift-meter">
           <div class="label">Угол</div>
-          <div class="meter-track">
+          <div class="angle-scale">
+            <div class="angle-legend"><span>9°</span><strong>16–52°</strong><span>66°</span></div>
+            <div class="meter-track">
             <div id="meter-fill" class="meter-fill"></div>
+          </div>
           </div>
           <div id="angle" class="mono">0°</div>
         </div>
@@ -162,9 +167,10 @@
           <p id="best"></p>
           <label><input id="ghost" type="checkbox" checked> Призрак лучшего круга</label>
           <label>Графика<select id="quality"><option value="low">Низкая</option><option value="medium">Средняя</option><option value="high" selected>Высокая</option></select></label>
+          <a href="./CREDITS.txt" target="_blank" rel="noopener" style="color:#93ced6">Модели и звук · авторы и лицензии</a>
           <label>Громкость<input id="volume" type="range" min="0" max="100" value="65"></label>
           <label><input id="map-toggle" type="checkbox" checked> Мини-карта</label>
-          <p>W + S с места — бернаут без антибукса. P — свободная камера в одиночном заезде. V — повтор.</p>
+          <p>W + S с места — бернаут без антибукса. 1 — салон, держи B для взгляда назад. P — свободная камера в одиночном заезде. V — повтор.</p>
         </details>
 
         </section>
@@ -190,7 +196,15 @@
             <div id="finish-clips" class="mono big">0</div>
           </div>
         </div>
-        <p id="lap-result"></p><button id="watch" class="ghost-btn">Смотреть повтор</button>
+        <dl id="score-parts">
+          <dt>За угол</dt><dd id="angle-total"></dd>
+          <dt>Перекладки</dt><dd id="transition-total"></dd>
+          <dt>За клипы</dt><dd id="clip-total"></dd>
+        </dl>
+        <p id="role-note" hidden>Итог и все три части учитывают роль в дуэли.</p>
+        <p id="lap-result"></p>
+        <div id="records"><span id="score-record"></span><span id="time-record"></span></div>
+        <p id="ghost-note">Призрак повторяет самый быстрый заезд.</p><button id="watch" class="ghost-btn">Смотреть повтор</button>
         <button id="again-btn" class="start-btn" type="button">Ещё круг</button>
         <button id="garage-btn" class="ghost-btn" type="button">В гараж</button>
       </div>

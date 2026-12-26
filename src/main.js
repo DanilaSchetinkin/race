@@ -1,16 +1,22 @@
 import { createCoach } from "./coach.js";
 import { preview } from "./preview.js";
+import { createScoreTotals } from "./scoreTotals.js";
+import { createFeedback } from "./feedback.js";
+import { initTextures } from "./loadModel.js";
+import { fleet, loadFleetCar, installInterior } from "./fleet.js";
+import { DRIVER, nextCamera, createDriverView, createRearMirror } from "./driverView.js";
 import { createChase, columnLimit } from "./chase.js";
 import { createLens } from "./lens.js";
 import { nightEnvironment } from "./night.js";
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { FXAAPass } from "three/addons/postprocessing/FXAAPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { CARS } from "./cars.js";
 import { createWorld } from "./world.js";
-import { createTougeWorld } from "./touge.js";
+import { createTougeWorld, hairpinCourse } from "./touge.js";
 import { createWanganWorld } from "./wangan.js";
 import { FLOOR_COUNT, FLOOR_H, GARAGE_D, GARAGE_W, floorHeightFromY } from "./driftZone.js";
 import {
@@ -75,6 +81,7 @@ const loadStatusEl = document.querySelector("#load-status");
 const touchEl = document.querySelector("#touch");
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+initTextures(renderer);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -96,6 +103,10 @@ composer.addPass(bloom);
 const lens=createLens();
 composer.addPass(lens);
 composer.addPass(new OutputPass());
+// The composer renders into a single-sample HDR buffer. Smooth the final
+// display image so thin door seams, rails and light guides survive in motion.
+const fxaa = new FXAAPass();
+composer.addPass(fxaa);
 
 const MAPS = [
   {
@@ -146,16 +157,23 @@ const MODES = [
   },
 ];
 
+const hairpins = { id: "hairpins", name: "Две шпильки · 169 м", infinite: false,
+  blurb: "Разгон на W. У конца красных полос зажмите A и коротко нажмите пробел. На дуге держите Shift + W. Для перекладки нажмите D. T — заново." };
+const params = new URLSearchParams(location.search);
+const practiceLink = params.get("practice") === "s15" && !params.has("room");
+
 const fx = createFx(scene);
 import { carContact } from "./contact.js";
 import { readPad } from "./controls.js";
 import { createChain } from "./scoring.js";
-import { shift, tandemQuality } from "./drivetrain.js";
+import { shift, tandemQuality, tandemReason } from "./drivetrain.js";
 import { showSetup, setup, wet, setWeather, onWeather, dashboard } from "./setup.js";
 import { createRain } from "./rain.js";
 
 import { createPaddock } from "./paddock.js";
 import { applyMapLook, applyRendererQuality, getQuality, rainEnabled } from "./renderSettings.js";
+import {createOverrun, createExhaust} from "./exhaust.js";
+let overrun = createOverrun();
 const audio = createAudio();
 const garageTools = createPaddock(scene, camera, renderer, composer, bloom, audio);
 let duelStart = 0;
@@ -165,34 +183,39 @@ const updateRain = createRain(scene);
 const raining = () => selectedMap.id === "touge" && wet();
 const rainVisible = () => rainEnabled(raining());
 onWeather(enabled => {
-  garageTools.show(selected, world, raining());
+  garageTools.show(selected, course, raining());
   if (net?.host) net.setSession({ wet: enabled });
 });
 
-let selectedMap = MAPS[0];
-let selectedMode = MODES[1];
+let selectedMap = practiceLink ? MAPS.find(map => map.id === "touge") : MAPS[0];
+let selectedMode = practiceLink ? hairpins : MODES[1];
 let partyMode = "solo";
 let world = selectedMap.create(scene);
-let lapEvent = createLapEvent(world, { infinite: selectedMode.infinite });
+let course, lapEvent;
+rebuildLapEvent();
 let applyingSession = false;
 let lastScorePush = 0;
 let guestParked = false;
 let net;
 
 function rebuildLapEvent() {
-  lapEvent = createLapEvent(world, { infinite: selectedMode.infinite });
+  if (selectedMode === hairpins && (world.kind !== "touge" || partyMode !== "solo")) selectedMode = MODES[1];
+  course = selectedMode === hairpins ? hairpinCourse(world) : world;
+  if (world.sectorLine) world.sectorLine.visible = !!course.sector;
+  lapEvent = createLapEvent(course, { infinite: selectedMode.infinite });
 }
 
-let selected = CARS.find((car) => car.id === "kaze") || CARS[0];
+let selected = CARS.find((car) => car.id === (practiceLink ? "s15" : "kaze")) || CARS[0];
 let mesh = { group: new THREE.Group(), wheels: [] };
 mesh.group.userData.keep = true;
 scene.add(mesh.group);
-let state = createVehicleState(selected, world.spawn);
+let state = createVehicleState(selected, course.spawn);
 syncVehicleMesh(mesh, state, 0);
 let meshToken = 0;
 let meshReady = false;
 
 async function buildMesh(car) {
+  if (fleet[car.id]) return loadFleetCar(car);
   if (car.model === "rx7") return loadRx7Mesh();
   if (car.model === "aoyama") return loadAoyamaMesh();
   if (car.model === "s15") return loadS15Mesh();
@@ -220,7 +243,7 @@ function localSlot() {
 }
 
 function currentSpawn() {
-  if (!net?.active) return world.spawn;
+  if (!net?.active) return course.spawn;
   return spawnForSlot(world.spawn, localSlot());
 }
 
@@ -240,7 +263,9 @@ let finished = false;
 let cameraMode = 0;
 let score = 0;
 const chain = createChain();
-const reward = document.querySelector("#reward");
+const totals = createScoreTotals();
+const holdEl = document.getElementById("chain-hold");
+const feedback = createFeedback(document.querySelector("#reward"), comboEl, audio);
 let lastTime = performance.now();
 
 function renderParty() {
@@ -291,15 +316,22 @@ for (const tab of lobbyTabs) tab.addEventListener("click", () => {
 
 let coach;
 const coachOption=document.getElementById("coach-option");
+function availableModes() {
+  if (net?.active) return MODES;
+  const solo = MODES.filter(m => m.id !== "duel");
+  if (partyMode === "solo" && world.kind === "touge") solo.push(hairpins);
+  return solo;
+}
+
 function renderGarage() {
   coachOption.hidden=world.kind!=="parking" || partyMode!=="solo" || !!net?.active;
-  preview(world,selected,selectedMap);
+  preview(course,selected,selectedMap);
   garage.querySelector(".current-car").textContent = selected.name;
   if (!net?.active && selectedMode.id === "duel") {
     selectedMode = MODES[1];
     rebuildLapEvent();
   }
-  if (!playing) garageTools.show(selected, world, raining());
+  if (!playing) garageTools.show(selected, course, raining());
   showSetup(selected.id, selectedMap.id === "touge", guestLocked());
   renderParty();
   mapList.innerHTML = MAPS.map(
@@ -310,7 +342,7 @@ function renderGarage() {
       </button>
     `,
   ).join("");
-  modeList.innerHTML = MODES.filter(m => m.id !== "duel" || net?.active).map(
+  modeList.innerHTML = availableModes().map(
     (mode) => `
       <button class="map-option${mode.id === selectedMode.id ? " active" : ""}" data-mode="${mode.id}" type="button"${guestLocked() ? " disabled" : ""}>
         <strong>${mode.name}</strong>
@@ -318,10 +350,11 @@ function renderGarage() {
       </button>
     `,
   ).join("");
-  garageLead.textContent = selectedMap.blurb;
+  garageLead.textContent = course.sector ? hairpins.blurb : selectedMap.blurb;
   if (guestLocked() && net.session().phase === "drive") startBtn.textContent = "Вернуться в заезд";
   else if (guestLocked()) startBtn.textContent = "Ждём старт хоста";
   else if (net?.active) startBtn.textContent = selectedMode.infinite ? "Выехать вместе без финиша" : "Выехать вместе";
+  else if (course.sector) startBtn.textContent = "Старт · Две шпильки";
   else startBtn.textContent = selectedMode.infinite ? "Выехать без финиша" : selectedMap.start;
   startBtn.disabled = !meshIsReady() || (guestLocked() && net.session().phase !== "drive");
   if (isDuel() && net.host) {
@@ -329,6 +362,7 @@ function renderGarage() {
     startBtn.textContent = net.roster().length === 2 ? "Начать тандем" : "Для тандема нужны двое";
   }
   eventLabel.textContent = isDuel() ? "Тандем" : selectedMode.infinite ? "Бесконечные круги" : selectedMap.event;
+  if (course.sector) eventLabel.textContent = "Две шпильки";
   carList.innerHTML = CARS.map(
     (car) => `
       <button class="car-option${car.id === selected.id ? " active" : ""}" data-id="${car.id}" type="button">
@@ -412,6 +446,15 @@ async function setCar(car) {
   try {
     const nextMesh = await buildMesh(selected);
     if (token !== meshToken) return;
+    if (nextMesh.wheels?.length !== 4) throw new Error("не найдены четыре колеса");
+    let warning = "";
+    try {
+      await installInterior(nextMesh, car);
+    } catch (error) {
+      warning = "Салон недоступен. Можно ехать с внешней камерой. Нажмите на машину для повтора.";
+      console.warn(warning,error);
+    }
+    if (token !== meshToken) return;
     scene.remove(mesh.group);
     mesh = nextMesh;
     mesh.group.userData.keep = true;
@@ -419,12 +462,12 @@ async function setCar(car) {
     state = createVehicleState(selected, currentSpawn());
     syncVehicleMesh(mesh, state, 0);
     meshReady = true;
-    setLoadStatus("");
+    setLoadStatus(warning);
     if (net?.active) net.setProfile({ car: selected.id, name: net.host ? "Хост" : "Друг" });
   } catch (error) {
     if (token !== meshToken) return;
     console.error(error);
-    setLoadStatus(`${selected.name} не загрузилась. Выберите другую машину или обновите страницу.`);
+    setLoadStatus(`${selected.name} · ${error.message}. Нажмите на машину для повтора.`);
   } finally {
     if (token === meshToken) {
       startBtn.disabled = !meshIsReady() || (guestLocked() && net.session().phase !== "drive");
@@ -447,15 +490,21 @@ function frameGarage() {
 
 function showGarage() {
   garageTools.leave();
+  feedback.clear();
   playing = false;
   cameraMode = 0;
+  mesh.setInterior?.(false);
+  hud.classList.remove("driver");
   hideFinish();
   audio.stop();
+  mesh.exhaust?.(false,1);
   resetVehicle(state, currentSpawn());
   syncVehicleMesh(mesh, state, 0);
   lapEvent.reset();
   garage.classList.remove("hidden");
+  camera.near = .1;
   camera.fov = 49;
+  camera.updateProjectionMatrix();
   frameGarage();
   hud.classList.add("hidden");
   touchEl.classList.add("hidden");
@@ -489,14 +538,36 @@ function cameraRig() {
 }
 
 const chase = createChase();
+const driverView = createDriverView();
+const mirror = createRearMirror(renderer, scene);
+function changeCamera(direct = false) {
+  const hasSeat = !!mesh.updateCockpit;
+  if (direct && !hasSeat) return;
+  cameraMode = direct ? (cameraMode === DRIVER ? 0 : DRIVER) : nextCamera(cameraMode, hasSeat);
+  snapCamera();
+}
 let clearance = Infinity;
 function snapCamera() {
+  mesh.setInterior?.(cameraMode === DRIVER);
+  hud.classList.toggle("driver", cameraMode === DRIVER);
   chase.reset(state);
   clearance = Infinity;
   updateCamera(0, true);
 }
 
+function clearSeries() {
+  chain.reset();
+  feedback.clear();
+  holdEl.style.transform = "scaleX(0)";
+  comboEl.textContent = "Комбо x1";
+  meterFill.style.width = "0%";
+  meterFill.closest("#drift-meter").dataset.zone = "idle";
+  angleEl.textContent = "0°";
+}
+
 function recoverVehicle() {
+  clearSeries();
+  feedback.notify("break","Возврат · серия сброшена",false);
   coach?.reset();
   const { wheels, damage, dent } = state;
   resetVehicle(state, world.recover(state));
@@ -509,12 +580,13 @@ function resetRun() {
   fx.reset();
   resetVehicle(state, currentSpawn());
   score = 0;
-  chain.reset();
-  reward.textContent = "";
+  totals.reset();
+  scoreEl.textContent = "0";
+  clearSeries();
   lapEvent.reset();
   hideFinish();
   eventProgressEl.textContent = "0%";
-  eventLapEl.textContent = "Круг 1";
+  eventLapEl.textContent = course.sector ? "T · заново" : "Круг 1";
   eventClipsEl.textContent = "Клипы 0";
 }
 
@@ -524,7 +596,7 @@ function startDrive() {
   resetRun();
   coach=!coachOption.hidden && document.getElementById("coach-toggle").checked ? createCoach() : null;
   eventLabel.parentElement.classList.toggle("training",!!coach);
-  garageTools.show(selected, world, raining());
+  garageTools.show(selected, course, raining());
   garageTools.begin(mesh, Boolean(net?.active));
   duelLabel.textContent = "";
   duelStart = net?.host ? Date.now() : net?.session().start || Date.now();
@@ -535,6 +607,7 @@ function startDrive() {
   hud.classList.remove("hidden");
   syncTouchPad();
   snapCamera();
+  overrun = createOverrun();
   audio.start();
   if (net?.active) net.setProfile({ playing: true, score: 0, car: selected.id });
   if (net?.host) net.setSession({ phase: "drive", start: duelStart, wet: wet(), map: selectedMap.id, mode: selectedMode.id });
@@ -544,13 +617,22 @@ function startDrive() {
 
 function showFinish(eventState) {
   finished = true;
+  mesh.exhaust?.(false,1);
   audio.stop();
   document.getElementById("watch").hidden = !!net?.active;
   againBtn.hidden = !!net?.active;
   if (net?.active) net.setProfile({ score, playing: false });
   finishScoreEl.textContent = Math.floor(score).toLocaleString("ru-RU");
+  const values = totals.display(score);
+  ["angle-total","transition-total","clip-total"].forEach((id,i)=>{
+    document.getElementById(id).textContent = values[i].toLocaleString("ru-RU");
+  });
+  document.getElementById("role-note").hidden = !isDuel();
   finishClipsEl.textContent = String(eventState.clips);
   finishLeadEl.textContent = isDuel() ? "Тандем завершён" : `${selected.name}: ${selectedMap.finish}`;
+  finishEl.querySelector(".eyebrow").textContent = course.sector ? "Сектор пройден" : "Круг закрыт";
+  againBtn.textContent = course.sector ? "Ещё попытка · T" : "Ещё круг";
+  if (course.sector) finishLeadEl.textContent = selected.name + " · Две шпильки";
   if(coach) finishLeadEl.textContent+=" · "+coach.view().join(" · ");
   finishEl.classList.remove("hidden");
   touchEl.classList.add("hidden");
@@ -582,6 +664,11 @@ function readInput() {
 }
 
 function updateCamera(dt, reset = false) {
+  if (cameraMode === DRIVER && mesh.updateCockpit) {
+    mesh.setInterior?.(true);
+    return driverView(camera, mesh.chassis, state, dt, reset, keys.has("KeyB"), mesh.eye);
+  }
+  camera.near = .1;
   const rig = cameraRig();
   const {yaw, pitch, pace, back} = chase.step(state, dt, cameraMode, rig);
   const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
@@ -619,25 +706,33 @@ function updateScore(dt, crashed, clip) {
   const angle = Math.abs(state.slip);
   const drifting = !finished && state.speed > 8 && angle > 0.16 && angle < 1.15;
   let bonus = 0;
-  if (drifting && !crashed && net?.active) {
+  let partner, nearest = Infinity;
+  if (net?.active) {
     for (const other of remotes.list()) {
       if (!other.pose.ready || other.target?.playing === false || performance.now() - other.received > 350) continue;
-      bonus = Math.max(bonus, tandemQuality(state, other.pose));
+      const distance = Math.hypot(state.x-other.pose.x,state.z-other.pose.z);
+      if (distance < nearest) { nearest = distance; partner = other.pose; }
+      if (drifting && !crashed) bonus = Math.max(bonus, tandemQuality(state, other.pose));
     }
   }
-  dashboard(state, bonus);
+  dashboard(state, bonus, net?.active && !bonus ? tandemReason(state,partner) : "");
   if (finished) return false;
   const result = chain.update(state, dt, crashed, bonus, clip);
+  let factor = 1;
   if (isDuel()) {
     const elapsed = (Date.now() - duelStart) / 1000;
     const lead = (elapsed < 45) === net.host;
     duelLabel.textContent = (lead ? "Веди" : "Преследуй") + " · " + Math.max(0, Math.ceil((elapsed < 45 ? 45 : 90) - elapsed)) + " с";
-    score += result.points * (lead ? .6 + .4 * bonus : 1.6 * bonus);
-  } else score += result.points;
-  reward.textContent = result.message;
+    factor = lead ? .6 + .4 * bonus : 1.6 * bonus;
+  }
+  score += result.points * factor;
+  totals.add(result,factor);
+  feedback.update(result);
+  holdEl.style.transform = `scaleX(${result.hold / .8})`;
+  meterFill.closest("#drift-meter").dataset.zone = result.zone;
   scoreEl.textContent = Math.floor(score).toLocaleString("ru-RU");
   comboEl.textContent = `Комбо x${result.combo}`;
-  speedEl.textContent = String(Math.round(state.speed * 3.6));
+  speedEl.textContent = String(Math.round(Math.abs(state.speed) * 3.6));
   const deg = Math.round((angle * 180) / Math.PI);
   angleEl.textContent = `${deg}°`;
   meterFill.style.width = `${Math.min(100, (deg / 70) * 100)}%`;
@@ -654,7 +749,7 @@ function updateEventHud(eventState) {
     return;
   }
   eventProgressEl.textContent = `${Math.round(eventState.progress * 100)}%`;
-  eventLapEl.textContent = `Круг ${eventState.lap}`;
+  eventLapEl.textContent = course.sector ? "T · заново" : `Круг ${eventState.lap}`;
   eventClipsEl.textContent = `Клипы ${eventState.clips}`;
 }
 
@@ -662,6 +757,7 @@ function tick(now) {
   const dt = Math.max(0, Math.min(0.35, (now - lastTime) / 1000));
   lastTime = now;
   lens.enabled=getQuality().name!=="low";
+  fxaa.enabled=lens.enabled;
   lens.uniforms.speed.value=0;
   if (garageTools.active) {
     garageTools.render(dt);
@@ -700,12 +796,16 @@ function tick(now) {
       }
       const drifting = updateScore(h, result.crashed, eventState.lastClip);
       garageTools.update(state, h, score, eventState, remotes.list(), isDuel());
+      if (eventState.lapJustCompleted) totals.newLap();
       coach?.step(state,h,result.crashed);
       updateEventHud(eventState);
       if (eventState.finished) showFinish(eventState);
       fx.emit(state, drifting, h, raining());
     }
-    audio.update(state, input.wet, dt);
+    const pop = overrun(state, dt);
+    audio.update(state, input.wet, dt, pop);
+    if (pop && !mesh.exhaust) mesh.exhaust = createExhaust(mesh, state.spec.id);
+    mesh.exhaust?.(pop, dt);
     state.wet = input.wet;
     syncVehicleMesh(mesh, state, dt);
     updateCamera(dt);
@@ -737,11 +837,11 @@ function tick(now) {
     }
   } else if (mesh?.group) {
     camera.position.set(
-      world.spawn.x - 4.9,
-      Math.min((world.spawn.y || 0) + 3.05, cameraCeiling(world.spawn.y || 0)),
-      world.spawn.z - 5.1,
+      course.spawn.x - 4.9,
+      Math.min((course.spawn.y || 0) + 3.05, cameraCeiling(course.spawn.y || 0)),
+      course.spawn.z - 5.1,
     );
-    camera.lookAt(world.spawn.x, (world.spawn.y || 0) + 0.85, world.spawn.z);
+    camera.lookAt(course.spawn.x, (course.spawn.y || 0) + 0.85, course.spawn.z);
     mesh.group.rotation.y = state.yaw + Math.sin(now * 0.0004) * 0.12;
     if (net?.active) {
       net.sendPose({
@@ -770,8 +870,9 @@ function tick(now) {
   }
 
   fx.update(dt);
-  if(playing) lens.uniforms.speed.value=THREE.MathUtils.smoothstep(state.speed, 18, 53);
+  if(playing && cameraMode !== DRIVER) lens.uniforms.speed.value=THREE.MathUtils.smoothstep(state.speed, 18, 53);
   updateRain(raining(), camera, dt, state.speed || 0, rainVisible());
+  mirror(playing && cameraMode === DRIVER && !keys.has("KeyB") ? mesh.chassis : null, now, getQuality().name, mesh.eye);
   composer.render();
   requestAnimationFrame(tick);
 }
@@ -786,11 +887,13 @@ mapList.addEventListener("click", (event) => {
 modeList.addEventListener("click", (event) => {
   const button = event.target.closest("[data-mode]");
   if (!button) return;
-  const mode = MODES.find((item) => item.id === button.dataset.mode);
+  const mode = availableModes().find((item) => item.id === button.dataset.mode);
   if (!mode || mode.id === selectedMode.id) return;
   if (guestLocked()) return;
   selectedMode = mode;
   rebuildLapEvent();
+  resetVehicle(state, currentSpawn());
+  syncVehicleMesh(mesh, state, 0);
   if (net?.host) net.setSession({ mode: mode.id });
   renderGarage();
 });
@@ -908,6 +1011,11 @@ async function switchPartyMode(nextMode) {
   }
   partyMode = nextMode;
   net = partyMode === "lan" ? lanNet : onlineNet;
+  if (course.sector) {
+    rebuildLapEvent();
+    resetVehicle(state, currentSpawn());
+    syncVehicleMesh(mesh, state, 0);
+  }
   syncRoomUrl();
   delete partyStatusEl.dataset.lock;
   renderGarage();
@@ -936,13 +1044,12 @@ touchEl.addEventListener("pointerdown", (event) => {
     return;
   }
   if (name === "recover" && playing && !finished) {
-    chain.reset();
     recoverVehicle();
     snapCamera();
     return;
   }
   if (name === "camera" && playing) {
-    cameraMode = (cameraMode + 1) % 3;
+    changeCamera();
     return;
   }
   if (name === "garage") {
@@ -971,6 +1078,14 @@ window.addEventListener("keydown", (event) => {
   }
   if (playing && !event.repeat && ["KeyP","KeyV"].includes(event.code)) {
     garageTools.view(event.code === "KeyP" ? "photo" : "replay");
+    if (garageTools.active && cameraMode === DRIVER) {
+      mesh.setInterior?.(false);
+      mirror(null);
+      camera.near = .1;
+      camera.fov = 58;
+      camera.updateProjectionMatrix();
+      camera.position.set(4, 2.4, -5).applyMatrix4(mesh.group.matrixWorld);
+    }
     return;
   }
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) {
@@ -978,17 +1093,18 @@ window.addEventListener("keydown", (event) => {
   }
   if(playing && event.code==="KeyH" && !event.repeat) hud.classList.toggle("hidden");
   keys.add(event.code);
+  if (playing && course.sector && !event.repeat && event.code === "KeyT") startDrive();
   if (playing && !finished && !event.repeat && setup().manual) {
     if (event.code === "KeyE") shift(state, 1);
     if (event.code === "KeyQ") shift(state, -1);
   }
   if (!event.repeat && event.code === "KeyR" && playing && !finished) {
-    chain.reset();
     recoverVehicle();
     snapCamera();
   }
+  if (!event.repeat && event.code === "Digit1" && playing) changeCamera(true);
   if (!event.repeat && event.code === "KeyC" && playing) {
-    cameraMode = (cameraMode + 1) % 3;
+    changeCamera();
   }
   if (event.code === "Escape") showGarage();
 });
@@ -1041,6 +1157,8 @@ window.__race = () => ({
   z: state.z,
   yaw: state.yaw,
   cam: camera.position.toArray(),
+  cameraNear: camera.near,
+  lookingBack: cameraMode === DRIVER && keys.has("KeyB"),
   score,
   event: lapEvent.snapshot(),
   car: selected.id,
@@ -1183,7 +1301,6 @@ copyInviteBtn.addEventListener("click", async () => {
   }
 });
 
-const params = new URLSearchParams(location.search);
 const invitedRoom = normalizeRoomCode(params.get("room"));
 const invitedLan = params.get("lan") === "1";
 if (invitedRoom.length >= 4) {
@@ -1191,7 +1308,7 @@ if (invitedRoom.length >= 4) {
   roomCodeInput.value = invitedRoom;
   const saved = savedRoom();
   enterRoom(invitedRoom, Boolean(saved?.host && saved.code === invitedRoom), invitedLan);
-} else {
+} else if (!practiceLink) {
   const saved = savedRoom();
   if (saved?.code) enterRoom(saved.code, Boolean(saved.host), Boolean(saved.lan));
 }

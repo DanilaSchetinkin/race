@@ -51,7 +51,8 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
     rain = wet;
     recordKey = [car.id, world.recordId || world.kind, wet ? "wet" : "dry"].join(".");
     record = read(recordKey, {});
-    el("best").textContent = (record.time ? "Круг " + format(record.time) : "Круг ещё не пройден") +
+    const title = world.sector ? "Сектор" : "Круг";
+    el("best").textContent = title + (record.time ? " " + format(record.time) : " ещё не пройден") +
       " · Лучший счёт " + (record.score || 0);
     const owned = account.cars[car.id];
     el("wallet").textContent = account.cash + " кр.";
@@ -216,7 +217,15 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
     lastScore=score;
     if (event.lapJustCompleted || event.finished) {
       const lapScore = Math.floor(score - baseScore);
+      el("records").hidden = duel;
       if (!duel) {
+        const betterScore = lapScore > (record.score || 0);
+        const betterTime = !record.time || elapsed < record.time;
+        for (const [id,label,better] of [["score-record","Счёт",betterScore],["time-record","Время",betterTime]]) {
+          const badge = el(id);
+          badge.textContent = label + (better ? " · рекорд!" : " · без рекорда");
+          badge.classList.toggle("improved",better);
+        }
         record.score = Math.max(record.score || 0, lapScore);
         if (!record.time || elapsed < record.time) {
           record.time=elapsed;

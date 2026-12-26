@@ -1,20 +1,26 @@
 import * as THREE from "three";
 import { getQuality } from "./renderSettings.js";
+import { randomStream } from "./random.js";
 
 const SKID_LIFE = 7.5;
 const SKID_OPACITY = 0.58;
 
 function makeSmokeTexture() {
   const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
+  canvas.width = canvas.height = 128;
   const ctx = canvas.getContext("2d");
-  const gradient = ctx.createRadialGradient(32, 32, 1.5, 32, 32, 30);
-  gradient.addColorStop(0, "rgba(214, 218, 224, 0.5)");
-  gradient.addColorStop(0.38, "rgba(176, 182, 192, 0.2)");
-  gradient.addColorStop(1, "rgba(150, 156, 166, 0)");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 64, 64);
+  const rand = randomStream(133);
+  for (let i=0;i<120;i++){
+    const a=rand()*Math.PI*2, d=rand()**.7*43;
+    const x=64+d*Math.cos(a), y=64+d*Math.sin(a);
+    const radius=(8+rand()*25)*(1-d/94);
+    const g=ctx.createRadialGradient(x,y,0,x,y,radius);
+    g.addColorStop(0,"rgba(201,210,226,.087)");
+    g.addColorStop(.55,"rgba(169,182,203,.037)");
+    g.addColorStop(1,"rgba(132,146,170,0)");
+    ctx.fillStyle=g;
+    ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
@@ -112,11 +118,13 @@ export function createFx(scene) {
         if (sliding && (quality.fxScale > 0.6 || skidTimer > .03)) {
           const puff = smoke[smokeIndex];
           smokeIndex = (smokeIndex + 1) % smoke.length;
-          puff.life = puff.duration = wet ? .56 : 1.05;
-          puff.density = quality.fxScale * (wet ? .29 : .57) * (.68+spin*.32);
-          puff.drift = Math.sign(ox)*.67;
+          puff.life = puff.duration = wet ? .49 : .94;
+          puff.density = quality.fxScale * (wet ? .14 : .36) * (.58+spin*.42);
+          const spread=Math.sign(ox)*(.28+.26*Math.cos(smokeIndex*1.72));
+          puff.dx = spread*Math.cos(state.yaw)+(state.vx||0)*.055;
+          puff.dz = -spread*Math.sin(state.yaw)+(state.vz||0)*.055;
           puff.mesh.material.rotation = smokeIndex*2.39;
-          puff.rise = state.burnout ? 0.5 : 0.36;
+          puff.rise = state.burnout ? 1.05 : .48+.26*Math.cos(smokeIndex*2.7);
           puff.mesh.visible = true;
           puff.mesh.position.set(wx, (state.y || 0) + 0.18, wz);
           puff.mesh.scale.setScalar(0.78 + spin * 0.42);
@@ -162,8 +170,10 @@ export function createFx(scene) {
         if (puff.life <= 0) continue;
         puff.life -= dt;
         puff.mesh.position.y += dt * puff.rise;
-        puff.mesh.position.x += dt*puff.drift;
-        puff.mesh.scale.addScalar(dt * 2.45);
+        puff.mesh.position.x += dt*puff.dx;
+        puff.mesh.position.z += dt*puff.dz;
+        puff.mesh.material.rotation+=dt*(puff.dz-puff.dx)*.5;
+        puff.mesh.scale.addScalar(dt * 3.8);
         puff.mesh.material.opacity = Math.max(0, puff.life / puff.duration * puff.density);
         if (puff.life <= 0) puff.mesh.visible = false;
       }

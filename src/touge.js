@@ -1,6 +1,7 @@
+import { addCones } from "./clipMarkers.js";
 import { passGate } from "./landmarks.js";
 import { addNightSky } from "./night.js";
-import { plantTrees, dressRoad, addCurveBoards } from "./mountain.js";
+import { plantTrees, dressRoad, addCurveBoards, bendAt, addRetainingWalls } from "./mountain.js";
 import { reach } from "./contact.js";
 import { bounce } from "./physics.js";
 import * as THREE from "three";
@@ -8,7 +9,6 @@ import {
   configureCanvasTexture,
   makeAsphaltMaps,
   makeCanvas,
-  makeRockMaps,
   makeTougeGroundMaps,
 } from "./materials.js";
 
@@ -246,33 +246,45 @@ function createTougeZone(samples, roadHalf) {
   };
 }
 
-function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
+function roadGeometry(samples, roadHalf) {
   const positions = [];
   const uvs = [];
+  const bends = [];
   const indices = [];
   let distance = 0;
-
-  for (let i = 0; i < samples.length; i += 1) {
-    const s = samples[i];
+  // Duplicate the join to avoid stretching hundreds of metres of paint
+  // over the closing quad. Narrow strips limit UV shear on the hairpins.
+  const strips = 12;
+  for (let i = 0; i <= samples.length; i++) {
+    const s = samples[i % samples.length];
     if (i > 0) distance += s.point.distanceTo(samples[i - 1].point);
-    const left = s.point.clone().addScaledVector(s.normal, roadHalf);
-    const right = s.point.clone().addScaledVector(s.normal, -roadHalf);
-    positions.push(left.x, s.point.y + 0.04, left.z, right.x, s.point.y + 0.04, right.z);
-    uvs.push(0, distance / 3.2, 1, distance / 3.2);
-    const next = (i + 1) % samples.length;
-    const a = i * 2;
-    const b = next * 2;
-    indices.push(a, b, a + 1, a + 1, b, b + 1);
+    const bend = bendAt(samples, i);
+    const approach = bendAt(samples, i + 6);
+    for (let j = 0; j <= strips; j++) {
+      const u = j / strips;
+      const p = s.point.clone().addScaledVector(s.normal, roadHalf * (1 - 2*u));
+      positions.push(p.x, p.y + .04, p.z);
+      uvs.push(u, distance / (2 * roadHalf));
+      bends.push(bend, approach);
+      if (j === strips || i === samples.length) continue;
+      const a = i * (strips + 1) + j;
+      const b = a + strips + 1;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
   }
 
   const roadGeo = new THREE.BufferGeometry();
   roadGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
   roadGeo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  roadGeo.setAttribute("bend", new THREE.BufferAttribute(new Float32Array(bends), 2));
   roadGeo.setIndex(indices);
   roadGeo.computeVertexNormals();
+  return roadGeo;
+}
 
+function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
   const road = new THREE.Mesh(
-    roadGeo,
+    roadGeometry(samples, roadHalf),
     new THREE.MeshStandardMaterial({
       map: asphaltMaps.map,
       roughnessMap: asphaltMaps.roughnessMap,
@@ -282,7 +294,7 @@ function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
     }),
   );
   road.name = "touge-asphalt";
-  dressRoad(road);
+  dressRoad(road, roadHalf * 2);
   road.receiveShadow = true;
   scene.add(road);
 }
@@ -335,7 +347,13 @@ function addGuardrails(scene, samples, roadHalf) {
     metalness: 0.45,
     roughness: 0.4,
   });
-  const railGeo = new THREE.BoxGeometry(0.1, 0.18, 1);
+  const railGeo = new THREE.BoxGeometry(.115, .29, 1, 1, 8, 1);
+  const rib = railGeo.attributes.position;
+  for (let i=0; i<rib.count; i++) {
+    const fold = Math.sin(Math.PI * rib.getY(i) / .145);
+    rib.setX(i, rib.getX(i) * (.48+.65*fold*fold));
+  }
+  railGeo.computeVertexNormals();
   const postGeo = new THREE.BoxGeometry(0.12, 0.78, 0.12);
   const dummy = new THREE.Object3D();
   const railCount = samples.length * 2;
@@ -456,50 +474,28 @@ function addHillside(scene, samples, roadHalf) {
   hillside.receiveShadow = true;
   scene.add(hillside);
 
-  const rockMat = new THREE.MeshStandardMaterial({
-    map: makeRockMaps(),
-    color: 0xb4bac0,
-    roughness: 0.88,
-    metalness: 0.04,
-  });
-  const wallGeo = new THREE.DodecahedronGeometry(1, 1);
-  const walls = [];
-  for (let i = 0; i < samples.length; i += 3) {
-    const s = samples[i];
-    const next = samples[(i + 3) % samples.length];
-    const inward = Math.sign((centroid.x - s.point.x) * s.normal.x + (centroid.z - s.point.z) * s.normal.z) || 1;
-    const len = Math.max(1.4, s.point.distanceTo(next.point) + 0.2);
-    walls.push({ sample: s, inward, len });
-  }
-  const wallMesh = new THREE.InstancedMesh(wallGeo, rockMat, walls.length);
-  const dummy = new THREE.Object3D();
-  walls.forEach((wall, i) => {
-    const pos = wall.sample.point.clone().addScaledVector(wall.sample.normal, wall.inward * (roadHalf + 4.3));
-    dummy.position.set(pos.x, wall.sample.point.y + 0.7, pos.z);
-    dummy.rotation.set(0, Math.atan2(wall.sample.tangent.x, wall.sample.tangent.z), 0);
-    dummy.scale.set(3.1, 3.5 + 2*Math.sin(i*1.7), wall.len*.94);
-    dummy.rotation.z=.24*Math.sin(i*7);
-    dummy.updateMatrix();
-    wallMesh.setMatrixAt(i, dummy.matrix);
-  });
-  wallMesh.instanceMatrix.needsUpdate = true;
-  wallMesh.castShadow = true;
-  wallMesh.receiveShadow = true;
-  scene.add(wallMesh);
+  addRetainingWalls(scene, samples, roadHalf, centroid);
 }
 
 function addTrees(scene, samples, roadHalf) {
   const spots = [];
 
-  for (let i = 0; i < samples.length; i += 7) {
+  for (let i = 0; i < samples.length; i += 4) {
     const s = samples[i];
     for (const side of [1, -1]) {
-      const dist = roadHalf + 8.5 + ((i * 13 + side * 5) % 7);
+      const dist = roadHalf + 8.5 + ((i * 13 + side * 5 + 7) % 7);
       const x = s.point.x + s.normal.x * side * dist;
       const z = s.point.z + s.normal.z * side * dist;
       const near = nearestSampleDistance(x, z, samples);
       if (near.dist < roadHalf + 6.5) continue;
       spots.push({ x, y: near.y - 0.4, z, scale: 0.85 + ((i + side + 8) % 5) * 0.08 });
+      const offset = 6 + (i * 3) % 11;
+      const bx = x + s.normal.x * side * offset + s.tangent.x * 4;
+      const bz = z + s.normal.z * side * offset + s.tangent.z * 4;
+      const back = nearestSampleDistance(bx, bz, samples);
+      if (back.dist > roadHalf + 11 && i % 12) {
+        spots.push({ x: bx, y: back.y, z: bz, scale: 1 + (i % 7) * .063 });
+      }
     }
   }
 
@@ -507,93 +503,73 @@ function addTrees(scene, samples, roadHalf) {
 }
 
 function addRoadsideLamps(scene, samples, roadHalf) {
-  const poleGeo = new THREE.CylinderGeometry(0.07, 0.09, 4.4, 8);
-  const headGeo = new THREE.BoxGeometry(0.55, 0.12, 0.28);
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x4a515a, metalness: 0.4, roughness: 0.45 });
-  const lampMat = new THREE.MeshStandardMaterial({
-    color: 0xffe6bf,
-    emissive: 0xffad59,
-    emissiveIntensity: 2.4,
-    roughness: 0.32,
-  });
-
-  const sites = [];
-  for (let i = 8; i < samples.length; i += 18) {
-    const a = samples[i];
-    const b = samples[(i + 10) % samples.length];
-    let turn = Math.atan2(b.tangent.x, b.tangent.z) - Math.atan2(a.tangent.x, a.tangent.z);
-    while (turn > Math.PI) turn -= Math.PI * 2;
-    while (turn < -Math.PI) turn += Math.PI * 2;
-    const corner = Math.abs(turn) > 0.28;
-
-    sites.push({ sample: a, corner, inner: turn > 0 ? -1 : 1 });
-  }
-
-  sites.forEach((site, placed) => {
-    const s = site.sample;
-    const side = site.corner ? site.inner : placed % 2 === 0 ? 1 : -1;
-    const pos = s.point.clone().addScaledVector(s.normal, side * (roadHalf + 1.7));
-    const pole = new THREE.Mesh(poleGeo, poleMat);
-    pole.position.set(pos.x, s.point.y + 2.2, pos.z);
-    pole.castShadow = true;
-    scene.add(pole);
-
+  const poleGeo = new THREE.CylinderGeometry(.065, .105, 6, 8);
+  const armGeo = new THREE.CylinderGeometry(.048, .055, 1, 8);
+  const headGeo = new THREE.BoxGeometry(.95, .15, .41);
+  const steel = new THREE.MeshStandardMaterial({ color: 0x637084, metalness: .48, roughness: .45 });
+  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 3.2, 1.24) });
+  const up = new THREE.Vector3(0,1,0);
+  // Keep the same point-light budget. Project the lamps past the shoulder
+  // so their pools actually reach the turn-in and the outside wheel track.
+  for (let i = 8, k = 0; i < samples.length; i += 18, k++) {
+    const s = samples[i];
+    const side = Math.sign(bendAt(samples, i+2)) || (k % 2 ? 1 : -1);
+    const base = s.point.clone().addScaledVector(s.normal, side*(roadHalf + 1.53));
+    const pole = new THREE.Mesh(poleGeo, steel);
+    pole.position.copy(base).y += 3;
+    const top = base.clone().addScaledVector(up, 5.94);
+    const end = top.clone().addScaledVector(s.normal, -side*3.86).addScaledVector(up,.58);
+    const arm = new THREE.Mesh(armGeo, steel);
+    arm.position.copy(top).lerp(end,.5);
+    arm.scale.y = top.distanceTo(end);
+    arm.quaternion.setFromUnitVectors(up, end.clone().sub(top).normalize());
+    const hood = new THREE.Mesh(headGeo, steel);
+    hood.position.copy(end);
+    hood.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
     const head = new THREE.Mesh(headGeo, lampMat);
-    head.position.set(pos.x, s.point.y + 4.35, pos.z);
-    head.name="street-lamp";
-    scene.add(head);
-
-    if (placed % 2 === 0) {
-      const light = new THREE.PointLight(0xffbf89, site.corner ? 54 : 42, 32, 2);
-      light.position.set(pos.x, s.point.y + 4.2, pos.z);
-      if (!site.corner) light.userData.nearOnly = true;
+    head.position.copy(end).y -= .09;
+    head.rotation.copy(hood.rotation);
+    head.scale.set(.9,.38,.84);
+    head.name = "street-lamp";
+    scene.add(pole, arm, hood, head);
+    if (k % 2 === 0) {
+      const light = new THREE.PointLight(0xffbf89, 84, 26, 2);
+      light.position.copy(end).y -= .22;
+      light.userData.nearOnly = Math.abs(bendAt(samples,i+2)) < .15;
       scene.add(light);
     }
-  });
+  }
 }
 
 function addRoadsideReflectors(scene, samples, roadHalf) {
-  const reflectorGeo = new THREE.BoxGeometry(0.16, 0.42, 0.1);
-  const reflectorMat = new THREE.MeshStandardMaterial({
-    color: 0xffc15a,
-    emissive: 0xff9a3c,
-    emissiveIntensity: 1.25,
-    roughness: 0.32,
-  });
-  const spots = [];
-  for (let i = 12; i < samples.length; i += 28) {
-    const sample = samples[i];
-    const side = i % 2 === 0 ? 1 : -1;
-    const pos = sample.point.clone().addScaledVector(sample.normal, side * (roadHalf + 0.82));
-    spots.push({ x: pos.x, y: pos.y + 0.25, z: pos.z, yaw: Math.atan2(sample.tangent.x, sample.tangent.z) });
-  }
-  const reflectors = new THREE.InstancedMesh(reflectorGeo, reflectorMat, spots.length);
+  const count = samples.length;
+  const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(.12,.27,.11),
+    new THREE.MeshStandardMaterial({color:0x282e38}),count);
+  const lenses = new THREE.InstancedMesh(new THREE.CylinderGeometry(.065,.065,.14,10),
+    new THREE.MeshBasicMaterial({color:new THREE.Color(1.7,.98,.46)}),count);
   const dummy = new THREE.Object3D();
-  spots.forEach((spot, index) => {
-    dummy.position.set(spot.x, spot.y, spot.z);
-    dummy.rotation.y = spot.yaw;
-    dummy.updateMatrix();
-    reflectors.setMatrixAt(index, dummy.matrix);
-  });
-  reflectors.instanceMatrix.needsUpdate = true;
-  scene.add(reflectors);
+  let n = 0;
+  for (let i = 0; i < samples.length; i+=2) {
+    const s = samples[i], bend = bendAt(samples,i);
+    if (Math.abs(bend)<.16 && i%4) continue;
+    for (const side of [-1,1]) {
+      dummy.position.copy(s.point).addScaledVector(s.normal,side*(roadHalf+.58));
+      dummy.position.y += .82;
+      dummy.rotation.set(0,Math.atan2(s.tangent.x,s.tangent.z)-side*.38,0,"YXZ");
+      dummy.updateMatrix();
+      posts.setMatrixAt(n,dummy.matrix);
+      dummy.rotation.x = Math.PI/2;
+      dummy.position.y += .1;
+      dummy.updateMatrix();
+      lenses.setMatrixAt(n,dummy.matrix);
+      lenses.setColorAt(n++,new THREE.Color(side*bend>0 ? 0xff8526 : 0xfff9df));
+    }
+  }
+  posts.count = lenses.count = n;
+  scene.add(posts,lenses);
 }
 
-function addCones(scene, markers) {
-  const coneGeo = new THREE.ConeGeometry(0.26, 0.68, 10);
-  const coneMat = new THREE.MeshStandardMaterial({
-    color: 0xff7a1a,
-    roughness: 0.45,
-    emissive: 0xff7a1a,
-    emissiveIntensity: 0.16,
-  });
-  for (const marker of markers) {
-    const cone = new THREE.Mesh(coneGeo, coneMat);
-    cone.position.set(marker.x, (marker.y || 0) + 0.34, marker.z);
-    cone.castShadow = true;
-    scene.add(cone);
-  }
-}
+
 
 function makeNearest(samples) {
   return function nearest(x, z, y = 0) {
@@ -687,11 +663,14 @@ function makeDrive(samples, roadHalf) {
 }
 
 function addNightLights(scene, samples) {
-  scene.add(new THREE.HemisphereLight(0xc5d2ea, 0x243028, 1.08));
-  const moon = new THREE.DirectionalLight(0xd5def0, 0.62);
-  moon.position.set(-36, 54, 22);
+  scene.add(new THREE.HemisphereLight(0xb7ccec, 0x322c34, .78));
+  const moon = new THREE.DirectionalLight(0xcde3ff, 0.76);
+  moon.position.set(-26, 85, 15);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
+  moon.shadow.normalBias = .042;
+  moon.shadow.bias = -.00012;
+  moon.shadow.radius = 2;
   moon.shadow.camera.near = 6;
   moon.shadow.camera.far = 260;
   moon.shadow.camera.left = -120;
@@ -702,6 +681,24 @@ function addNightLights(scene, samples) {
   moon.target.position.set((bounds.minX + bounds.maxX) * 0.5, 0, (bounds.minZ + bounds.maxZ) * 0.5);
   scene.add(moon);
   scene.add(moon.target);
+}
+
+// The two opposing uphill hairpins share the full pass's road and colliders.
+// The start is ~25 m before turn-in, the finish ~23 m after the second arc.
+const HAIRPIN_START = 53;
+const HAIRPIN_FINISH = 139;
+
+export function hairpinCourse(world) {
+  const first = HAIRPIN_START;
+  const last = HAIRPIN_FINISH;
+  const gate = i => {
+    const { point, tangent } = world.samples[i];
+    return { x: point.x, y: point.y, z: point.z, yaw: Math.atan2(tangent.x, tangent.z) };
+  };
+  return {
+    ...world, recordId: "touge-hairpins", spawn: gate(first),
+    sector: { first, last, finish: gate(last) }
+  };
 }
 
 export function createTougeWorld(scene) {
@@ -750,8 +747,27 @@ export function createTougeWorld(scene) {
   startLine.rotation.z = -Math.atan2(start.tangent.x, start.tangent.z);
   scene.add(startLine);
 
+  const last = HAIRPIN_FINISH;
+  const finish = samples[last];
+  const flag = makeCanvas(64);
+  const ink = flag.getContext("2d");
+  ink.fillStyle = "#18202c";
+  ink.fillRect(0,0,64,64);
+  ink.fillStyle = "#f4f4ed";
+  ink.fillRect(0,0,32,32);
+  ink.fillRect(32,32,32,32);
+  const sectorLine = new THREE.Mesh(new THREE.PlaneGeometry(roadHalf*2,.88),
+    new THREE.MeshBasicMaterial({map:configureCanvasTexture(new THREE.CanvasTexture(flag),14,1)}));
+  const along = samples[last+1].point.clone().sub(samples[last-1].point);
+  const grade = Math.atan2(along.y, Math.hypot(along.x, along.z));
+  sectorLine.rotation.set(-Math.PI/2 - grade, Math.atan2(finish.tangent.x,finish.tangent.z),0,"YXZ");
+  sectorLine.position.copy(finish.point).y += .057;
+  sectorLine.visible = false;
+  scene.add(sectorLine);
+
   return {
     samples,
+    sectorLine,
     roadHalf,
     spawn: {
       x: start.point.x,

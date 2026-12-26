@@ -1,0 +1,74 @@
+<!doctype html><meta charset="utf-8"><title>S15 · Studio</title>
+<style>body{margin:0;background:#131821;color:white;font:16px Arial}nav{position:fixed;left:4%;bottom:4%}select,button{background:#242d3c;color:white;border:1px solid #566477;border-radius:8px;padding:10px;cursor:pointer}</style>
+<nav><select aria-label="Автомобиль" id="car"></select>  <button id="front">Спереди</button> <button id="side">Профиль</button> <button id="rear">Сзади</button> <button id="flame" aria-pressed="false">Выхлоп</button> <button id="inside">Салон</button> <button id="save">Скачать GLB</button></nav>
+<script type="module">
+import * as T from "three";
+import {CARS} from "./src/cars.js";
+import {initTextures} from "./src/loadModel.js";
+import {fleet,loadFleetCar,installInterior} from "./src/fleet.js";
+import {loadRx7Mesh} from "./src/rx7Mesh.js";
+import {loadAoyamaMesh} from "./src/aoyamaMesh.js";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
+import {loadS15Mesh,S15_URL} from "./src/s15Mesh.js";
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+initTextures(r);
+document.body.append(r.domElement);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.008,60);
+const pm=new T.PMREMGenerator(r);
+scene.environment=pm.fromScene(new RoomEnvironment(),.03).texture;scene.environmentIntensity=.55;
+scene.background=new T.Color(0x11151e);scene.fog=new T.FogExp2(0x11151e,.038);
+const plane=new T.Mesh(new T.PlaneGeometry(90,90),new T.MeshStandardMaterial({color:0x242732}));
+plane.rotation.x=-Math.PI/2;scene.add(plane);
+const canvas=document.createElement("canvas");canvas.width=canvas.height=256;
+const ctx=canvas.getContext("2d"),grad=ctx.createRadialGradient(128,128,20,128,128,128);
+grad.addColorStop(0,"#000e");grad.addColorStop(.58,"#000a");grad.addColorStop(1,"#0000");
+ctx.fillStyle=grad;ctx.fillRect(0,0,256,256);
+const shade=new T.Mesh(new T.PlaneGeometry(3.9,7.6),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}));
+shade.rotation.x=-Math.PI/2;shade.position.y=.003;scene.add(shade);
+const sun=new T.DirectionalLight(0xfff4e3,1.8);sun.position.set(3,6,3);scene.add(sun);
+sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0002;plane.receiveShadow=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;
+const select=document.querySelector("#car");
+for (const spec of CARS) select.add(new Option(spec.name,spec.id));
+const spec=CARS.find(c=>c.id===new URLSearchParams(location.search).get("car"))??CARS.find(c=>c.id==="s15");
+select.value=spec.id;
+select.onchange=()=>location.search="?car="+select.value;
+const car=await (fleet[spec.id]?loadFleetCar(spec):spec.id==="rx7"?loadRx7Mesh():spec.id==="aoyama"?loadAoyamaMesh():loadS15Mesh());
+await installInterior(car,spec);
+document.querySelector("#save").hidden=spec.id!=="s15";
+scene.add(car.group);
+import {createExhaust} from "./src/exhaust.js";
+const exhaust=createExhaust(car,spec.id);
+const flame=document.querySelector("#flame");
+function showFlame(on){
+  exhaust(on,1);
+  flame.setAttribute("aria-pressed",String(on));
+  flame.textContent=on?"Скрыть огонь":"Выхлоп";
+}
+flame.onclick=()=>{
+  const on=flame.getAttribute("aria-pressed")!=="true";
+  if(on){
+    view(-1.5,.86,-4.95);
+    controls.target.set(0,.45,-2);
+    controls.update();
+  }
+  showFlame(on);
+  draw();
+};
+const controls=new OrbitControls(camera,r.domElement);controls.target.set(0,.68,0);controls.maxPolarAngle=1.56;
+function draw(){r.render(scene,camera)}
+controls.addEventListener("change",draw);
+function view(x,y,z){showFlame(false);car.setInterior(false);camera.fov=29;camera.updateProjectionMatrix();controls.target.set(0,.68,0);camera.position.set(x,y,z);controls.update();draw()}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);draw()}
+window.onresize=resize;resize();
+document.querySelector("#front").onclick=()=>view(5.35,1.32,4.7);
+document.querySelector("#side").onclick=()=>view(6.8,1,0);
+document.querySelector("#rear").onclick=()=>view(-4.3,1.9,-5.7);
+document.querySelector("#inside").onclick=()=>{
+ showFlame(false);car.setInterior(true);camera.fov=80;camera.updateProjectionMatrix();controls.target.set(-.15,.77,.57);camera.position.set(-.24,1.088,-.307);if(car.eye){camera.position.copy(car.eye);controls.target.copy(car.eye).add(new T.Vector3(0,-.17,1))}controls.update();draw();
+};
+document.querySelector("#save").onclick=()=>{
+ const a=document.createElement("a");a.href=S15_URL;a.download=S15_URL.split("/").pop();a.click();
+};
+document.querySelector("#front").click();document.body.dataset.ready="1";
+</script>

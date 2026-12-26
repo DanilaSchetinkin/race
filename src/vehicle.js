@@ -82,6 +82,7 @@ export function syncVehicleMesh(mesh, state, dt) {
   }
   mesh.chassis.scale.z = 1 - (state.damage || 0) * .065;
   mesh.chassis.rotation.set(state.pitch || 0, 0, state.roll || 0);
+  mesh.updateCockpit?.(state);
   if (!mesh.wheels?.length) return;
   const rolling = state.vx == null ? (state.reverse ? -state.speed : state.speed) : state.vx * Math.sin(state.yaw) + state.vz * Math.cos(state.yaw);
   const spin = rolling * dt / 0.32;
@@ -102,7 +103,7 @@ export function syncVehicleMesh(mesh, state, dt) {
   const reflection=mesh.group.userData.brakeReflection;
   if(reflection) reflection.opacity=(.15+brake*.58)*(state.wet?1:.48);
   for (const material of tails) {
-    material.emissiveIntensity = 1.28 + brake * 2.6;
+    material.emissiveIntensity = 1.85 + brake * 3.5;
   }
 }
 

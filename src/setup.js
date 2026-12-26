@@ -75,7 +75,7 @@ export function setWeather(enabled) { rain.value = enabled ? "wet" : "dry"; }
 export function onWeather(fn) { rain.onchange = () => fn(wet()); }
 
 const bar = document.querySelector("#tach i");
-export function dashboard(s, bonus) {
+export function dashboard(s, bonus, reason = "") {
   byId("gear").textContent = s.reverse ? "R" : (setup().manual ? "M" : "A") + s.gear;
   byId("rpm").textContent = Math.round(s.rpm / 50) * 50;
   bar.style.transform = "scaleX(" + s.rpm / s.spec.drive.redline + ")";
@@ -88,6 +88,6 @@ export function dashboard(s, bonus) {
   byId("drive-status").textContent = status || (drive.turbo ? "Наддув " + Math.round(100 * s.boost) + "%" :
     drive.layout === "AWD" ? "Перед " + Math.round(100 * s.frontShare) + "%" :
     "Газ " + Math.round(100 * s.throttle) + "%");
-  byId("tandem").hidden = !bonus;
-  if (bonus) byId("tandem").textContent = "Тандем +" + Math.round(100 * bonus) + "%";
+  byId("tandem").hidden = !bonus && !reason;
+  byId("tandem").textContent = bonus ? "Тандем +" + Math.round(100 * bonus) + "%" : reason;
 }

@@ -1,3 +1,4 @@
+import { addCones } from "./clipMarkers.js";
 import { bridge } from "./landmarks.js";
 import { portStructures, roadFinish } from "./trackDetail.js";
 import { addNightSky } from "./night.js";
@@ -499,21 +500,7 @@ function addRoadsideReflectors(scene, samples, roadHalf) {
   scene.add(reflectors);
 }
 
-function addCones(scene, markers) {
-  const coneGeo = new THREE.ConeGeometry(0.26, 0.68, 10);
-  const coneMat = new THREE.MeshStandardMaterial({
-    color: 0xff7a1a,
-    roughness: 0.45,
-    emissive: 0xff7a1a,
-    emissiveIntensity: 0.16,
-  });
-  for (const marker of markers) {
-    const cone = new THREE.Mesh(coneGeo, coneMat);
-    cone.position.set(marker.x, (marker.y || 0) + 0.34, marker.z);
-    cone.castShadow = true;
-    scene.add(cone);
-  }
-}
+
 
 function makeNearest(samples) {
   return function nearest(x, z, y) {

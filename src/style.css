@@ -515,6 +515,14 @@ h1 {
   font-weight: 600;
 }
 
+#speed, #rpm {
+  font-variant-numeric: tabular-nums;
+  display: inline-block;
+  text-align: right;
+}
+#speed { min-width: 3ch; letter-spacing: -.025em; }
+#rpm { min-width: 4ch; }
+
 .speed-row {
   display: flex;
   justify-content: flex-end;
@@ -903,4 +911,92 @@ h1 {
 }
 @media (min-width:721px) and (max-width:970px) {
   .hud-top:has(.party-hud:not(.hidden)) .panel { min-width: 0; width: 23%; padding: 8px; }
+}
+.hud.driver .hint, .hud.driver #car-name, .hud.driver #tyres { display:none }
+.hud.driver .hud-top .panel { padding:5px 10px; min-width:0; background:#080f1ab0 }
+.hud.driver .hud-top .big { font-size:clamp(16px,2.4vw,27px); line-height:1.04 }
+.hud.driver .hud-top .label, .hud.driver .combo { font-size:11px; line-height:1.15 }
+.hud.driver #race-info { top:auto; bottom:14%; left:2%; transform:none; padding:4px 8px }
+.hud.driver #radar { top:auto; bottom:22%; left:2%; right:auto; width:clamp(78px,11vw,136px); height:auto }
+.hud.driver .hud-top { align-items:flex-start }
+@media (min-width:721px) {
+  .hud.driver .hud-bottom { position:absolute; bottom:3%; left:2%; right:auto; transform:none }
+  .hud.driver #drift-meter { min-width:155px; padding:6px; font-size:12px }
+}
+@media (max-width:720px) {
+  .hud.driver #race-info { transform:none; bottom:35%; left:2%; font-size:10px }
+  .hud.driver #radar { top:auto; bottom:35%; right:2%; left:auto }
+}
+
+.angle-scale { min-width:90px; display:grid; gap:4px }
+.angle-legend { display:flex; justify-content:space-between; color:#b5c5d6; font:600 10px/1 Arial }
+.angle-legend strong { color:#ffd080 }
+#drift-meter .meter-track { position:relative; background:linear-gradient(to right,#384351 12.86%,#196372 12.86% 22.86%,#805423 22.86% 74.29%,#196372 74.29% 94.29%,#9f3944 94.29%) }
+#drift-meter .meter-track::after { content:""; position:absolute; inset:0; background:linear-gradient(to right,transparent 12%,#fff9 12% 13%,transparent 13% 22%,#fff9 22% 23%,transparent 23% 74%,#fff9 74% 75%,transparent 75% 94%,#fff9 94% 95%,transparent 95%) }
+#drift-meter { --zone:#a7bacd }
+#drift-meter[data-zone=score] { --zone:#53eaff }
+#drift-meter[data-zone=precise] { --zone:#ffc15c }
+#drift-meter[data-zone=over] { --zone:#ff6173 }
+#drift-meter #meter-fill { background:var(--zone); transition:none }
+#drift-meter #angle { color:var(--zone); min-width:3ch }
+@media(max-width:500px),(max-height:500px){#drift-meter {gap:5px; min-width:176px; padding:6px 8px} .angle-legend{font-size:9px}}
+
+
+.hud-top > .panel:first-child { position:relative }
+#hud #reward:not(:empty) { position:static; display:grid; transform:none; padding:0; margin-top:4px; background:none; border:none; width:auto; max-width:160px; font:700 12px/1.2 Arial; text-align:left; gap:3px; white-space:normal }
+#reward .clip {color:#ffd47c}
+#reward .transition {color:#75edff}
+#reward .break {color:#ffac9c}
+@media(max-width:720px),(max-height:520px){#hud #reward:not(:empty){font-size:10px}}
+
+
+.chain-track { height:4px; background:#344354; margin-top:5px; border-radius:3px; overflow:hidden }
+#chain-hold { display:block; height:100%; transform:scaleX(0); transform-origin:left; background:#61edde }
+@media(min-width:721px) and (min-height:531px) {
+  #hud:not(.driver) #race-info { top:auto;bottom:205px;left:24px;transform:none }
+}
+@media(max-width:720px),(max-height:530px) {
+  .hud:not(.driver) #race-info { top:auto;bottom:18%;left:50%;transform:translateX(-50%);padding:3px 6px }
+  .hud:not(.driver) #tyres { display:none }
+}
+@media(max-width:480px) and (orientation:portrait) {
+  .hud #drift-meter {width:calc(100vw - 184px); min-width:156px}
+  .hud #drift-meter .label {display:none}
+  .hud #drift-meter {grid-template-columns:1fr auto}
+}
+@media(orientation:landscape) and (max-height:530px) {
+  .hud #drift-meter { position:fixed;bottom:68px;left:50%;transform:translateX(-50%);width:190px }
+  .hud:not(.driver) #race-info {bottom:110px}
+}
+#hud .panel #reward span { display:block; overflow-wrap:anywhere }
+
+
+#tandem { white-space:normal; overflow-wrap:anywhere; line-height:1.2; margin-top:4px }
+#finish { padding:12px; align-items:center; justify-content:center }
+#finish .finish-card { width:min(415px,100%); max-height:calc(100dvh - 24px); overflow-y:auto; overscroll-behavior:contain; padding:clamp(16px,3vw,26px); text-align:left }
+#finish h1 { font-size:32px; margin:4px 0 }
+#finish .lead { font-size:14px; margin:6px 0 12px }
+#finish .finish-stats { background:#09121f; padding:12px 16px; border-radius:12px; border:1px solid #293847 }
+#score-parts { display:grid; grid-template-columns:1fr auto; gap:7px; margin:14px 0; font-size:14px; color:#c1d0e4 }
+#score-parts dd { margin:0; color:white; font-weight:700; font-variant-numeric:tabular-nums }
+#lap-result { padding-top:10px; border-top:1px solid #364053; font-weight:700; margin:8px 0 }
+#records:not([hidden]) { display:flex; flex-wrap:wrap; gap:8px 16px; color:#afbdd2; font-size:12px }
+#records .improved { color:#6ee6cc; font-weight:700 }
+#ghost-note,#role-note { font-size:12px; color:#becddd; margin:8px 0 12px }
+#finish button:not([hidden]) { width:100%; min-height:40px; margin-top:6px }
+
+
+@media (orientation:landscape) and (max-height:530px) and (pointer:fine) {
+  #hud #drift-meter { bottom:12px; left:12px; transform:none }
+  #hud #race-info { top:auto;bottom:60px;left:12px;transform:none }
+}
+@media (orientation:landscape) and (max-height:530px) and (pointer:coarse) {
+  #hud #drift-meter { left:23%;bottom:10px;transform:none;width:164px;min-width:0 }
+  #hud #race-info { top:9px;left:48%;bottom:auto;transform:translateX(-50%) }
+  #hud #drift-meter .label {display:none}
+  #hud #drift-meter {grid-template-columns:1fr auto}
+}
+@media (max-width:720px) and (orientation:portrait) {
+  .hud-top {align-items:flex-start}
+  #hud #radar {top:148px}
 }

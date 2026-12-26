@@ -1,3 +1,4 @@
+import { addCones } from "./clipMarkers.js";
 import { markCircuit } from "./parkingLine.js";
 import { overhead } from "./landmarks.js";
 import { garageLights, roadFinish } from "./trackDetail.js";
@@ -320,22 +321,7 @@ function addGarageAccents(scene) {
   scene.add(accents);
 }
 
-function addCones(scene, markers) {
-  const coneGeo = new THREE.ConeGeometry(0.26, 0.68, 10);
-  const coneMat = new THREE.MeshStandardMaterial({
-    color: 0xff7a1a,
-    roughness: 0.45,
-    emissive: 0xff7a1a,
-    emissiveIntensity: 0.16,
-  });
 
-  for (const marker of markers) {
-    const cone = new THREE.Mesh(coneGeo, coneMat);
-    cone.position.set(marker.x, (marker.y || 0) + 0.34, marker.z);
-    cone.castShadow = true;
-    scene.add(cone);
-  }
-}
 
 const BAY_LINE_MAT = new THREE.MeshStandardMaterial({ color: 0xe6e2d4, roughness: 0.55 });
 const BAY_GEO = new THREE.BoxGeometry(2.5, 0.03, 4.4);

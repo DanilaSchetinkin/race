@@ -1,0 +1,59 @@
+Drift King • Источники моделей и звука
+
+Тогэ · материалы Poly Haven, CC0
+Asphalt 01 — Charlotte Baglioni, Dario Barresi. Альбедо, нормали и шероховатость.
+https://polyhaven.com/a/asphalt_01
+Kloppenheim 02 — Greg Zaal. Ночная HDR-панорама.
+https://polyhaven.com/a/kloppenheim_02
+Локальные файлы находятся в public/pass. Окраска и разметка выполняются в шейдере.
+Кузов S15 Moon, оптика и колёса созданы для проекта. Салон и номер из местной S15 Night.
+
+Новые кузова — Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+Файлы из Objaverse (https://huggingface.co/datasets/allenai/objaverse).
+Изменения в игре включают масштаб, материалы, оптику и анимацию колёс.
+Для Supra преобразованы материалы GLB. Для Lancer разделены колёса на каждой оси.
+
+KAZE — Toyota Corolla AE86 Trueno, Lexyc16
+https://sketchfab.com/3d-models/toyota-corolla-ae86-trueno-fe02fba6302e450ea8424591493341ea
+GUREN — Toyota Supra, Willy Decarpentrie
+https://sketchfab.com/3d-models/toyota-supra-d316c7fee53d42208c391ea5693ae252
+SORYU — 1991 Honda Civic EG6, rifdanzz
+https://sketchfab.com/3d-models/1991-honda-civic-eg6-f81da34570b145deb463fa091604d251
+KUROGANE — Mitsubishi lancer widebody MID POLY, memoov
+https://sketchfab.com/3d-models/mitsubishi-lancer-widebody-mid-poly-5ac9868964044cf0aeaa1b52cdb7c5b9
+RX-7 — Mazda RX-7 FD, Lexyc16
+https://sketchfab.com/3d-models/mazda-rx-7-fd-d35ff630df614771b82e7b2f59035b1e
+
+AOYAMA и S15, общий салон — прежние ресурсы проекта.
+Лицензии исходников не подтверждены. До публикации проверьте происхождение и права.
+При распространении сохраняйте авторство, ссылки, лицензии и описание изменений.
+Указанные лицензии относятся к конкретным файлам, а не ко всей игре или товарным знакам.
+
+Записи Freesound • Фрагменты обрезаны, зациклены с плавным переходом,
+отфильтрованы, выровнены по уровню и преобразованы в моно WAV.
+В игре меняются высота и тембр, добавляются синтезированные гармоники.
+Названия машин в игре обозначают назначение звука. Записи подобраны по характеру,
+соответствие конкретному мотору или заводским характеристикам не гарантируется.
+
+Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+AOYAMA — Toyota Altezza Lexus IS200 1G-FE from idle to accelerate to idle and turn off, qopsinonstudios
+https://freesound.org/people/qopsinonstudios/sounds/768641/
+KAZE — Car Accelerating Slowly and Decelerating 1 (Engine and Exhaust Mix), EvanBoyerman
+https://freesound.org/people/EvanBoyerman/sounds/755996/
+GUREN — E-type Jaguar, car engine, rev-twice, mono.wav, Dan_AudioFile
+https://freesound.org/people/Dan_AudioFile/sounds/614695/
+SORYU — CivicSI.Accelerating.Garage.wav, rfhache
+https://freesound.org/people/rfhache/sounds/55385/
+
+CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+RX-7 — SFX_Car_Engine_Outside_RPMHigh.wav, GiocoSound (роторный двигатель не подтверждён)
+https://freesound.org/people/GiocoSound/sounds/401551/
+KUROGANE — v8 engine rev.wav, overmedium
+https://freesound.org/people/overmedium/sounds/651534/
+S15 — Import car revs on Chassis Dyno with Turbo.wav, editboy23
+https://freesound.org/people/editboy23/sounds/496171/
