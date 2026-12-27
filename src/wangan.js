@@ -1,6 +1,4 @@
 import { addCones } from "./clipMarkers.js";
-import { bridge } from "./landmarks.js";
-import { portStructures, roadFinish } from "./trackDetail.js";
 import { addNightSky } from "./night.js";
 ﻿import { reach } from "./contact.js";
 import { bounce } from "./physics.js";
@@ -11,6 +9,8 @@ import {
   makeCanvas,
 } from "./materials.js";
 import { addWanganDistantScenery } from "./distantScenery.js";
+import { addWanganRailway } from "./wanganRailway.js";
+import { finishWanganRoad, addWanganRoadsideArchitecture, wanganBend, wanganBatch } from "./wanganVisual.js";
 
 export const WANGAN_ROAD_HALF = 8.5;
 export const WANGAN_SAMPLE_COUNT = 400;
@@ -30,33 +30,6 @@ function makeGroundMaps() {
     ctx.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 3, 2 + Math.random() * 3);
   }
   return configureCanvasTexture(new THREE.CanvasTexture(canvas), 24, 24);
-}
-
-function makeContainerTexture(colorCss) {
-  const canvas = makeCanvas(256);
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = colorCss;
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  for (let x = 0; x < 256; x += 16) ctx.fillRect(x, 0, 6, 256);
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  for (let x = 6; x < 256; x += 16) ctx.fillRect(x, 0, 2, 256);
-  ctx.strokeStyle = 'rgba(10,10,10,0.5)';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(10, 10, 236, 236);
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1);
-}
-
-function makeRailMaps() {
-  const canvas = makeCanvas(256);
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#7d8796';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 3) {
-    ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.1)' : 'rgba(15,18,24,0.1)';
-    ctx.fillRect(0, y, 256, 1);
-  }
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 4);
 }
 
 function dirFromHeading(heading) {
@@ -249,43 +222,28 @@ function roadBounds(samples, pad) {
 }
 
 function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-  let distance = 0;
-
-  for (let i = 0; i < samples.length; i += 1) {
-    const s = samples[i];
-    if (i > 0) distance += s.point.distanceTo(samples[i - 1].point);
-    const left = s.point.clone().addScaledVector(s.normal, roadHalf);
-    const right = s.point.clone().addScaledVector(s.normal, -roadHalf);
-    positions.push(left.x, s.point.y + 0.04, left.z, right.x, s.point.y + 0.04, right.z);
-    uvs.push(0, distance / 3.5, 1, distance / 3.5);
-    const next = (i + 1) % samples.length;
-    const a = i * 2;
-    const b = next * 2;
-    indices.push(a, b, a + 1, a + 1, b, b + 1);
+  const positions=[],uvs=[],indices=[],bend=[];
+  let distance=0;
+  // Duplicate the closed seam vertex so repeated textures don't stretch
+  // backwards along the entire lap at the join.
+  for(let i=0;i<=samples.length;i++){
+    const s=samples[i%samples.length];
+    if(i>0)distance+=s.point.distanceTo(samples[i-1].point);
+    const left=s.point.clone().addScaledVector(s.normal,roadHalf);
+    const right=s.point.clone().addScaledVector(s.normal,-roadHalf);
+    positions.push(left.x,s.point.y+.04,left.z,right.x,s.point.y+.04,right.z);
+    uvs.push(0,distance/3.5,1,distance/3.5);
+    const b=wanganBend(samples,i%samples.length);bend.push(b,b);
+    if(i>0){const j=i*2;indices.push(j-2,j,j-1,j-1,j,j+1);}
   }
-
-  const roadGeo = new THREE.BufferGeometry();
-  roadGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
-  roadGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
-  roadGeo.setIndex(indices);
-  roadGeo.computeVertexNormals();
-
-  const road = new THREE.Mesh(
-    roadGeo,
-    new THREE.MeshStandardMaterial({
-      map: asphaltMaps.map,
-      roughnessMap: asphaltMaps.roughnessMap,
-      color: 0xd8dee8,
-      roughness: 0.95,
-      metalness: 0.06,
-    }),
-  );
-  roadFinish(road,false);
-  road.receiveShadow = true;
-  scene.add(road);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
+  geo.setAttribute("curveTightness",new THREE.Float32BufferAttribute(bend,1));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  const road=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:asphaltMaps.map,roughnessMap:asphaltMaps.roughnessMap,color:0xffffff,roughness:.72,metalness:.055}));
+  finishWanganRoad(road,roadHalf);
+  road.receiveShadow=true;scene.add(road);
 }
 
 function addShoulders(scene, samples, roadHalf) {
@@ -324,153 +282,38 @@ function addShoulders(scene, samples, roadHalf) {
   scene.add(mesh);
 }
 
-function addGuardrails(scene, samples, roadHalf) {
-  const railMat = new THREE.MeshStandardMaterial({
-    map: makeRailMaps(),
-    color: 0xdce3ed,
-    metalness: 0.65,
-    roughness: 0.32,
-  });
-  const postMat = new THREE.MeshStandardMaterial({
-    color: 0x7a8390,
-    metalness: 0.5,
-    roughness: 0.38,
-  });
-  const railGeo = new THREE.BoxGeometry(0.1, 0.18, 1);
-  const postGeo = new THREE.BoxGeometry(0.12, 0.78, 0.12);
-  const dummy = new THREE.Object3D();
-  const railCount = samples.length * 2;
-  const rails = new THREE.InstancedMesh(railGeo, railMat, railCount);
-  const posts = new THREE.InstancedMesh(postGeo, postMat, railCount);
-  rails.castShadow = true;
-  posts.castShadow = true;
-
-  let index = 0;
-  for (let i = 0; i < samples.length; i += 1) {
-    const s = samples[i];
-    const next = samples[(i + 1) % samples.length];
-    for (const side of [1, -1]) {
-      const offset=side*(roadHalf+.6);
-      const pos=s.point.clone().addScaledVector(s.normal,offset);
-      const end=next.point.clone().addScaledVector(next.normal,offset);
-      const delta=end.clone().sub(pos);
-      const yaw=Math.atan2(delta.x,delta.z);
-      const pitch=Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
-      const len=delta.length()+.045;
-      dummy.position.copy(pos).lerp(end,.5);
-      dummy.position.y+=.58;
-      dummy.rotation.order = 'YXZ';
-      dummy.rotation.y = yaw;
-      dummy.rotation.x = -pitch;
-      dummy.rotation.z = 0;
-      dummy.scale.set(1, 1, len);
-      dummy.updateMatrix();
-      rails.setMatrixAt(index, dummy.matrix);
-
-      dummy.position.set(pos.x, s.point.y + 0.39, pos.z);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      posts.setMatrixAt(index, dummy.matrix);
-      index += 1;
+function addRoadsideLamps(scene,samples,roadHalf){
+  const poleMat=new THREE.MeshStandardMaterial({color:0x9ca5a5,metalness:.35,roughness:.46});
+  const lampMat=[new THREE.MeshStandardMaterial({color:0xffe6c6,emissive:0xffd5a5,emissiveIntensity:1.55,roughness:.35}),
+    new THREE.MeshStandardMaterial({color:0xd9e4ed,emissive:0xdbedff,emissiveIntensity:1.72,roughness:.35})];
+  const stems=[],arms=[],heads=[[],[]],up=new THREE.Vector3(0,1,0);
+  const beam=(a,b,w)=>{const d=b.clone().sub(a),p=a.clone().lerp(b,.5);
+    return {x:p.x,y:p.y,z:p.z,w,h:d.length(),d:w,quat:new THREE.Quaternion().setFromUnitVectors(up,d.normalize())};};
+  for(let i=7;i<samples.length;i+=9){
+    const sample=samples[i],high=sample.point.y>1.8;
+    const side=i%2===0?1:-1;
+    const base=sample.point.clone().addScaledVector(sample.normal,side*(roadHalf+1.40));
+    // Don't place a pole across a second section of the same low road.
+    if(samples.some((s,j)=>Math.min(Math.abs(j-i),samples.length-Math.abs(j-i))>=8&&Math.abs(s.point.y-sample.point.y)<4&&Math.hypot(s.point.x-base.x,s.point.z-base.z)<roadHalf+.45))continue;
+    const height=high?8.1:6.4;
+    const pole=base.clone().add(new THREE.Vector3(0,height-.32,0));
+    const arm=pole.clone().addScaledVector(sample.normal,-side*1.72).add(new THREE.Vector3(0,.35,0));
+    stems.push(beam(base,pole,.17));arms.push(beam(pole,arm,.105));
+    heads[high?1:0].push({x:arm.x,y:arm.y-.045,z:arm.z,w:.50,h:.15,d:.88,yaw:Math.atan2(sample.tangent.x,sample.tangent.z)});
+    if(i%18===7){
+      const light=new THREE.SpotLight(high?0xd4e7ff:0xffdbac,high?105:82,29,.83,.62,2);
+      light.position.copy(arm);light.position.y-=.11;
+      light.name="wangan-street-lamp";
+      // Modern shielded street optics throw light down and across the
+      // carriageway instead of illuminating the upper tree crown as a bulb.
+      light.target.position.copy(sample.point).addScaledVector(sample.normal,side*3.4);
+      light.userData.nearOnly=(i%36===7);scene.add(light,light.target);
     }
   }
-
-  rails.instanceMatrix.needsUpdate = true;
-  posts.instanceMatrix.needsUpdate = true;
-  scene.add(rails);
-  scene.add(posts);
-}
-
-function addContainers(scene, samples, roadHalf) {
-  const containerColors = ['#c43b2b', '#2b6fc4', '#2bc455', '#c4a22b', '#8a2bc4', '#d65d27'];
-  const matPool = containerColors.map(function(c) {
-    return new THREE.MeshStandardMaterial({
-      map: makeContainerTexture(c),
-      color: 0xffffff,
-      roughness: 0.5,
-      metalness: 0.12,
-    });
-  });
-  const boxGeo = new THREE.BoxGeometry(2.6, 2.6, 6.2);
-  const spots = [];
-
-  for (let i = 0; i < samples.length; i += 18) {
-    const s = samples[i];
-    if (Math.abs(s.point.y) < 1.5) {
-      for (const sideMul of [-2.4, 2.4]) {
-        const cx = s.point.x + s.normal.x * (roadHalf + 6.5 + Math.abs(sideMul) * 1.5);
-        const cz = s.point.z + s.normal.z * (roadHalf + 6.5 + Math.abs(sideMul) * 1.5);
-        spots.push({
-          x: cx,
-          y: s.point.y + 1.3,
-          z: cz,
-          yaw: Math.atan2(s.tangent.x, s.tangent.z),
-          mat: matPool[Math.floor(Math.abs(cx + cz) * 7) % matPool.length],
-        });
-      }
-    }
-  }
-
-  const dummy = new THREE.Object3D();
-  for (let mIdx = 0; mIdx < matPool.length; mIdx += 1) {
-    const mat = matPool[mIdx];
-    const groupSpots = spots.filter(function(sp) { return sp.mat === mat; });
-    if (!groupSpots.length) continue;
-    const instMesh = new THREE.InstancedMesh(boxGeo, mat, groupSpots.length);
-    instMesh.castShadow = true;
-    instMesh.receiveShadow = true;
-    groupSpots.forEach(function(spot, idx) {
-      dummy.position.set(spot.x, spot.y, spot.z);
-      dummy.rotation.set(0, spot.yaw, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      instMesh.setMatrixAt(idx, dummy.matrix);
-    });
-    instMesh.instanceMatrix.needsUpdate = true;
-    scene.add(instMesh);
-  }
-}
-
-function addRoadsideLamps(scene, samples, roadHalf) {
-  const poleGeo = new THREE.CylinderGeometry(0.08, 0.1, 4.6, 8);
-  const headGeo = new THREE.BoxGeometry(0.6, 0.14, 0.3);
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x525966, metalness: 0.45, roughness: 0.4 });
-  const portLampMat = new THREE.MeshStandardMaterial({
-    color: 0xffe0b0,
-    emissive: 0xffb15a,
-    emissiveIntensity: 1.15,
-    roughness: 0.3,
-  });
-  const highwayLampMat = new THREE.MeshStandardMaterial({
-    color: 0xe8f1ff,
-    emissive: 0xcfe0ff,
-    emissiveIntensity: 1.05,
-    roughness: 0.3,
-  });
-
-  let placed = 0;
-  for (let i = 10; i < samples.length && placed < 16; i += 25) {
-    const s = samples[i];
-    const port = s.point.y < 2.2;
-    const side = placed % 2 === 0 ? 1 : -1;
-    const pos = s.point.clone().addScaledVector(s.normal, side * (roadHalf + 1.8));
-    const pole = new THREE.Mesh(poleGeo, poleMat);
-    pole.position.set(pos.x, s.point.y + 2.3, pos.z);
-    pole.castShadow = true;
-    scene.add(pole);
-
-    const head = new THREE.Mesh(headGeo, port ? portLampMat : highwayLampMat);
-    head.position.set(pos.x, s.point.y + 4.5, pos.z);
-    scene.add(head);
-
-    if (placed % 2 === 0) {
-      const light = new THREE.PointLight(port ? 0xffc48a : 0xd7e6ff, port ? 54 : 44, 28, 2);
-      light.position.set(pos.x, s.point.y + 4.3, pos.z);
-      if (placed % 6 !== 0) light.userData.nearOnly = true;
-      scene.add(light);
-    }
-    placed += 1;
-  }
+  const tube=new THREE.CylinderGeometry(.42,.54,1,8);
+  wanganBatch(scene,"Wangan · lighting poles",poleMat,tube,stems,true);
+  wanganBatch(scene,"Wangan · lighting outreach",poleMat,tube,arms);
+  for(let i=0;i<2;i++)wanganBatch(scene,"Wangan · streetlight optics "+i,lampMat[i],new THREE.BoxGeometry(),heads[i]);
 }
 
 function addRoadsideReflectors(scene, samples, roadHalf) {
@@ -594,8 +437,8 @@ function makeDrive(samples, roadHalf) {
 }
 
 function addNightLights(scene, samples) {
-  scene.add(new THREE.HemisphereLight(0xc5d8ee, 0x181e28, 1.12));
-  const moon = new THREE.DirectionalLight(0xdbe6ff, 0.64);
+  scene.add(new THREE.HemisphereLight(0xb2c9e6, 0x29302e, .89));
+  const moon = new THREE.DirectionalLight(0xd1dcec, 0.51);
   moon.position.set(-60, 70, 30);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
@@ -623,7 +466,7 @@ export function createWanganWorld(scene) {
       return hit.dist <= roadHalf + 4.0;
     },
   };
-  const asphalt = makeAsphaltMaps("wangan");
+  const asphalt = makeAsphaltMaps("touge");
 
   scene.background = new THREE.Color(0x04060b);
   scene.fog = new THREE.Fog(0x0a1018, 118, 410);
@@ -631,28 +474,27 @@ export function createWanganWorld(scene) {
   addNightLights(scene, samples);
 
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(600, 600),
+    new THREE.PlaneGeometry(1100, 1000),
     new THREE.MeshStandardMaterial({
       map: makeGroundMaps(),
-      color: 0x0c121d,
+      color: 0x687075,
       roughness: 0.95,
       metalness: 0.05,
     }),
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -9.5, -40);
+  ground.position.set(70, -2.04, -40);
+  ground.name="Wangan · district grade";
   ground.receiveShadow = true;
   scene.add(ground);
 
   addRoadMesh(scene, samples, roadHalf, asphalt);
   addShoulders(scene, samples, roadHalf);
-  addGuardrails(scene, samples, roadHalf);
-  addContainers(scene, samples, roadHalf);
+  addWanganRoadsideArchitecture(scene, samples, roadHalf);
+  addWanganRailway(scene,samples,roadHalf);
   addRoadsideLamps(scene, samples, roadHalf);
   addRoadsideReflectors(scene, samples, roadHalf);
   addWanganDistantScenery(scene, samples);
-  portStructures(scene,samples,roadHalf);
-  bridge(scene,samples,roadHalf);
   addCones(scene, clipMarkers);
 
   const drive = makeDrive(samples, roadHalf);

@@ -1,0 +1,15 @@
+{
+  "version": "V6",
+  "capturedAt": "2026-12-27T00:58:15.649Z",
+  "device": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "gpuTimer": true
+  },
+  "viewport": {
+    "width": 1024,
+    "height": 576,
+    "pixelRatio": 1
+  },
+  "sessions": []
+}

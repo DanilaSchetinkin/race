@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { loadModel } from "./loadModel.js";
 import { createWheelRig } from "./wheelRig.js";
+import { addHeadlightBeams, makeTailReflectionTexture } from "./carLights.js";
+import { paintSurface, detailNativeS15Wheels, tireSurface, carbonSurface, rotorSurface, sealSurface, ensureExteriorUV, softenPaintNormals } from "./exteriorDetail.js";
+import { coatVehiclePanel, exteriorGlazing } from "./exteriorV3.js";
 
 export const classicS15 = new URLSearchParams(location.search).get("body") === "night";
 export const S15_URL = `${import.meta.env.BASE_URL}models/s15/s15-${classicS15 ? "night" : "moon"}.glb`;
@@ -10,9 +13,38 @@ let templatePromise;
 
 async function buildTemplate() {
   const { scene } = await loadModel(S15_URL);
+  const spec={id:"s15",height:1.25,width:2.18,length:4.88,finish:classicS15?"night":"moon"};
+  scene.updateMatrixWorld(true);
   scene.traverse((node) => {
     if (!node.isMesh) return;
-    const mat = node.material;
+    let mat = node.material;
+    const exterior = !/^(Cockpit|Driver_|Interior)/i.test(node.name);
+    if(exterior) {
+      const name=mat.name;
+      if (name === "Moonstone" || name === "Obsidian pearl" || name === "Graphite" && !node.name.startsWith("wheel_")) {
+        softenPaintNormals(node);ensureExteriorUV(node);
+        mat=node.material=paintSurface(mat,false,"s15");
+        coatVehiclePanel(node,scene,spec);mat=node.material;
+      } else if (name === "Smoke glass") {
+        mat=exteriorGlazing(node,.43);
+      } else if(/^(Tyre|Tire Rubber)$/.test(name)) {
+        ensureExteriorUV(node,'tyre');mat=node.material=tireSurface(mat.clone(),false,"s15");
+      } else if(/^(Rotor|Brake Rotor)$/.test(name)) {
+        ensureExteriorUV(node,'rotor');mat=node.material=rotorSurface(mat.clone(),"s15");
+      } else if(/^(Carbon|Carbon satin)$/.test(name)) {
+        ensureExteriorUV(node);mat=node.material=carbonSurface(mat.clone());
+      } else if(/^(Optical cover|Cherry lens|Optic ruby|Refractor)$/.test(name)) {
+        const lens=new THREE.MeshPhysicalMaterial();
+        THREE.MeshStandardMaterial.prototype.copy.call(lens,mat);
+        lens.clearcoat=.52;lens.clearcoatRoughness=.12;lens.roughness=.17;
+        lens.metalness=name==="Refractor"?.78:.04;
+        lens.ior=1.51;lens.envMapIntensity=1.03;
+        if(name==="Optical cover") {lens.transparent=true;lens.opacity=.16;lens.depthWrite=false;lens.color.setHex(0x6d8294);}
+        mat=node.material=lens;
+      } else if(/^(Window seals|Rubber seal)$/.test(name)) {
+        mat=node.material=sealSurface(mat.clone());
+      }
+    }
     node.castShadow = !mat.transparent;
     node.receiveShadow = true;
     if (mat.transparent) {
@@ -37,41 +69,23 @@ function addS15Lights(group) {
     const name = (node.material?.name || "").replace(/\.\d+$/, "");
     if (name === "Tail Light Red" || name === "LED White") {
       node.material = node.material.clone();
-      node.material.emissiveIntensity = name === "Tail Light Red" ? 1.8 : 3.8;
+      node.material.emissiveIntensity = name === "Tail Light Red" ? 1.05 : 2.45;
       if (name === "Tail Light Red") tails.push(node.material);
     }
   });
   group.userData.tails = tails;
 
-  const glow = new THREE.PointLight(0xe8f1ff, 0.45, 4, 2);
+  const glow = new THREE.PointLight(0xe8f1ff, 0.16, 3.2, 2);
   glow.position.set(0, 0.22, 0);
   group.add(glow);
 
   const length = 4.88;
   const width = 2.18;
-  const headlight = new THREE.SpotLight(0xfff1d0, 64, 32, 0.46, 0.68, 1.65);
-  headlight.position.set(0, 0.56, length * 0.51);
-  headlight.target.position.set(0, 0.02, length * 0.42 + 11);
-  headlight.userData.headlight = true;
-  headlight.userData.baseIntensity = 64;
-  group.add(headlight);
-  group.add(headlight.target);
+  addHeadlightBeams(group, { id: "s15", length, width, headY: .56 });
 
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
-  grad.addColorStop(0, "#ff3319");
-  grad.addColorStop(0.4, "#ec001884");
-  grad.addColorStop(1, "#e6000000");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 64, 64);
   const mat = new THREE.MeshBasicMaterial({
-    map: new THREE.CanvasTexture(canvas),
-    blending: THREE.AdditiveBlending,
-    transparent: true,
-    opacity: 0.22,
-    depthWrite: false,
+    map: makeTailReflectionTexture(), blending: THREE.AdditiveBlending,
+    transparent: true, opacity: .16, depthWrite: false,
   });
   for (const side of [-1, 1]) {
     const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 2.7), mat);
@@ -117,10 +131,16 @@ export async function loadS15Mesh() {
   const wheels = WHEEL_SETS
     .map((set) => mountWheelRig(group, visual, set.pivot, set.steer))
     .filter(Boolean);
+  detailNativeS15Wheels(wheels);
   const glass = visual.getObjectByName("Greenhouse_Smoke_glass");
-  if (glass) glass.material = glass.material.clone();
+  if (glass) {
+    const source=glass.material, material=source.clone();
+    material.onBeforeCompile=source.onBeforeCompile;
+    material.customProgramCacheKey=source.customProgramCacheKey;
+    glass.material=material;
+  }
   function setInterior(active) {
-    if (glass) glass.material.opacity = active ? .095 : classicS15 ? .74 : .78;
+    if (glass) glass.material.opacity = active ? .095 : .43;
   }
   return { group, wheels, tails: group.userData.tails, updateCockpit: bindCockpit(visual), setInterior };
 }

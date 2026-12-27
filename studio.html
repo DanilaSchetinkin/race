@@ -1,9 +1,41 @@
-<!doctype html><meta charset="utf-8"><title>S15 · Studio</title>
-<style>body{margin:0;background:#131821;color:white;font:16px Arial}nav{position:fixed;left:4%;bottom:4%}select,button{background:#242d3c;color:white;border:1px solid #566477;border-radius:8px;padding:10px;cursor:pointer}</style>
-<nav><select aria-label="Автомобиль" id="car"></select>  <button id="front">Спереди</button> <button id="side">Профиль</button> <button id="rear">Сзади</button> <button id="flame" aria-pressed="false">Выхлоп</button> <button id="inside">Салон</button> <button id="save">Скачать GLB</button></nav>
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drift King · V5 Studio</title>
+  <style>
+    :root{color-scheme:dark;--ink:#eef3ed;--muted:#aebdc1;--accent:#b9e8d9;--line:#adbfc62e}
+    *{box-sizing:border-box}body{margin:0;overflow:hidden;background:#111720;color:var(--ink);font:14px/1.45 "Segoe UI",Arial,sans-serif}
+    canvas{display:block;width:100%;height:100%;position:fixed;inset:0;z-index:0;touch-action:none}
+    .top,.controls,.right{position:fixed;z-index:2;pointer-events:none}
+    .top{top:22px;left:25px;right:25px;display:flex;justify-content:space-between;align-items:flex-start}
+    .brand{font-weight:900;font-size:24px;letter-spacing:-.7px}.brand i{font-style:normal;color:#e48c65}.kicker{color:var(--muted);font-size:11px;letter-spacing:2px;text-transform:uppercase}
+    .badge{padding:9px 13px;border:1px solid var(--line);background:#121c24be;border-radius:4px;color:var(--accent);font-weight:650}
+    .right{top:105px;right:24px;width:210px;padding:13px 15px;background:#111921be;border:1px solid var(--line);border-radius:8px;display:grid;gap:8px}
+    .right h1{font-size:25px;margin:0;font-weight:800;letter-spacing:-.8px}.right p{margin:0;color:var(--muted)}.spec{display:grid;grid-template-columns:1fr 1fr;gap:6px;border-top:1px solid var(--line);padding-top:8px}.spec strong{text-align:right;font-variant-numeric:tabular-nums}
+    .controls{left:50%;bottom:22px;transform:translateX(-50%);width:min(980px,calc(100% - 32px));pointer-events:auto;background:linear-gradient(125deg,#15212af5,#101820f0);border:1px solid #8da3ad55;border-radius:12px;padding:12px 14px;box-shadow:0 12px 60px #0007}
+    .strip{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}.strip:first-child{margin:0}.label{font-size:10px;letter-spacing:.11em;color:#a8b8c5;text-transform:uppercase;margin-right:3px}
+    button,select{background:#202d36;color:var(--ink);border:1px solid #879aa54d;border-radius:5px;padding:7px 10px;font:600 13px/1.25 "Segoe UI",Arial,sans-serif;cursor:pointer}
+    button:hover,button:focus-visible,select:focus-visible{border-color:var(--accent);outline:0}
+    button[aria-pressed=true],button.active{background:#315247;border-color:#96c7b5;color:#eafff5}
+    .primary{background:#b9e8d9;color:#152a24;font-weight:750;border-color:#b9e8d9}
+    .hint{font-size:11px;color:#a6b0bc;margin:8px 0 0}.spacer{flex:1}
+    .status{position:fixed;inset:0;display:grid;place-items:center;z-index:3;background:#0e151d;color:var(--muted);font-size:14px}.status[hidden]{display:none}
+    @media(max-width:750px){.top{left:14px;right:14px;top:14px}.brand{font-size:19px}.right{top:78px;right:14px;width:165px;font-size:11px;padding:9px}.right h1{font-size:19px}.controls{bottom:10px;width:calc(100% - 16px);padding:8px;max-height:40vh;overflow:auto}.strip{gap:4px;margin-top:5px}button,select{font-size:11px;padding:6px 7px}.hint{font-size:10px}.kicker{font-size:9px}.badge{font-size:11px}}
+  </style>
+</head>
+<body>
+  <header class="top"><div><div class="kicker">Japan after dark / garage</div><div class="brand">DRIFT <i>KING</i> · STUDIO</div></div><div class="badge">V5 · actual game models</div></header>
+  <aside class="right"><div class="kicker">Автомобиль</div><h1 id="car-name">—</h1><p id="engine">—</p><div class="spec"><span>Привод</span><strong id="layout">—</strong><span>Масса</span><strong id="mass">—</strong><span>Отсечка</span><strong id="redline">—</strong></div></aside>
+  <nav class="controls" aria-label="Студия моделей">
+    <div class="strip"><span class="label">Модель</span><select aria-label="Автомобиль" id="car"></select><span class="spacer"></span><span class="label">Свет</span><button id="light" aria-pressed="false">Ночной</button><button id="save-shot" class="primary">Снимок</button></div>
+    <div class="strip"><span class="label">Ракурс</span><button id="front">Спереди</button><button id="side">Профиль</button><button id="rear">Сзади</button><button id="wheel">Колесо</button><button id="headlamp">Фара</button><button id="tail">Задняя оптика</button><button id="inside">Салон</button><button id="console">Консоль</button><button id="flame" aria-pressed="false">Выхлоп</button><button id="save" hidden>Исходный GLB</button></div>
+    <p class="hint">Перетаскивание — вращение, колесо мыши / щипок — приближение. «Снимок» сохраняет чистый 3D-кадр. Студия независима от управления в игре.</p>
+  </nav>
+  <div class="status" id="status">Загрузка модели…</div>
 <script type="module">
 import * as T from "three";
-import {CARS} from "./src/cars.js";
+import {ACTIVE_CARS} from "./src/activeFleet.js";
 import {initTextures} from "./src/loadModel.js";
 import {fleet,loadFleetCar,installInterior} from "./src/fleet.js";
 import {loadRx7Mesh} from "./src/rx7Mesh.js";
@@ -11,64 +43,79 @@ import {loadAoyamaMesh} from "./src/aoyamaMesh.js";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
 import {loadS15Mesh,S15_URL} from "./src/s15Mesh.js";
-const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
-initTextures(r);
-document.body.append(r.domElement);
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.008,60);
-const pm=new T.PMREMGenerator(r);
-scene.environment=pm.fromScene(new RoomEnvironment(),.03).texture;scene.environmentIntensity=.55;
-scene.background=new T.Color(0x11151e);scene.fog=new T.FogExp2(0x11151e,.038);
-const plane=new T.Mesh(new T.PlaneGeometry(90,90),new T.MeshStandardMaterial({color:0x242732}));
-plane.rotation.x=-Math.PI/2;scene.add(plane);
-const canvas=document.createElement("canvas");canvas.width=canvas.height=256;
-const ctx=canvas.getContext("2d"),grad=ctx.createRadialGradient(128,128,20,128,128,128);
-grad.addColorStop(0,"#000e");grad.addColorStop(.58,"#000a");grad.addColorStop(1,"#0000");
-ctx.fillStyle=grad;ctx.fillRect(0,0,256,256);
-const shade=new T.Mesh(new T.PlaneGeometry(3.9,7.6),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}));
-shade.rotation.x=-Math.PI/2;shade.position.y=.003;scene.add(shade);
-const sun=new T.DirectionalLight(0xfff4e3,1.8);sun.position.set(3,6,3);scene.add(sun);
-sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0002;plane.receiveShadow=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;
-const select=document.querySelector("#car");
-for (const spec of CARS) select.add(new Option(spec.name,spec.id));
-const spec=CARS.find(c=>c.id===new URLSearchParams(location.search).get("car"))??CARS.find(c=>c.id==="s15");
-select.value=spec.id;
-select.onchange=()=>location.search="?car="+select.value;
-const car=await (fleet[spec.id]?loadFleetCar(spec):spec.id==="rx7"?loadRx7Mesh():spec.id==="aoyama"?loadAoyamaMesh():loadS15Mesh());
-await installInterior(car,spec);
-document.querySelector("#save").hidden=spec.id!=="s15";
-scene.add(car.group);
 import {createExhaust} from "./src/exhaust.js";
+const el=id=>document.getElementById(id);
+let selectedShot="front",inside=false,night=false;
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+r.setPixelRatio(Math.min(window.devicePixelRatio||1,2));r.toneMapping=T.ACESFilmicToneMapping;r.outputColorSpace=T.SRGBColorSpace;
+initTextures(r);document.body.append(r.domElement);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.035,65);
+const pm=new T.PMREMGenerator(r), room=new RoomEnvironment();
+scene.environment=pm.fromScene(room,.05).texture;room.dispose();pm.dispose();
+scene.environmentIntensity=.78;scene.background=new T.Color(0x171b22);scene.fog=new T.FogExp2(0x171b22,.03);
+const plane=new T.Mesh(new T.PlaneGeometry(90,90),new T.MeshStandardMaterial({color:0x343b42,roughness:.72,metalness:.1}));
+plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;scene.add(plane);
+const canvas=document.createElement("canvas");canvas.width=canvas.height=256;
+const ctx=canvas.getContext("2d"),grad=ctx.createRadialGradient(128,128,20,128,128,128);grad.addColorStop(0,"#000c");grad.addColorStop(.58,"#0008");grad.addColorStop(1,"#0000");
+ctx.fillStyle=grad;ctx.fillRect(0,0,256,256);
+const shade=new T.Mesh(new T.PlaneGeometry(4,7.6),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}));shade.rotation.x=-Math.PI/2;shade.position.y=.003;scene.add(shade);
+const key=new T.DirectionalLight(0xffeddb,2.1);key.position.set(3.2,5.8,4.2);scene.add(key);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.bias=-.00015;key.shadow.normalBias=.018;
+Object.assign(key.shadow.camera,{left:-4.7,right:4.7,top:4.7,bottom:-4.7,near:.1,far:16});key.shadow.camera.updateProjectionMatrix();
+const fill=new T.DirectionalLight(0xd0e7ff,.72);fill.position.set(-5,3,-2.8);scene.add(fill);
+const rim=new T.DirectionalLight(0xffb98a,.52);rim.position.set(-2.5,2.3,5);scene.add(rim);
+r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;
+const select=el("car");for(const spec of ACTIVE_CARS)select.add(new Option(spec.name,spec.id));
+const params=new URLSearchParams(location.search);
+const spec=ACTIVE_CARS.find(c=>c.id===params.get("car"))??ACTIVE_CARS.find(c=>c.id==="s15");
+select.value=spec.id;select.onchange=()=>{params.set("car",select.value);location.search=params.toString();};
+el("car-name").textContent=spec.name;el("engine").textContent=spec.drive.engine;el("layout").textContent=spec.drive.layout;el("mass").textContent=spec.drive.mass+" кг";el("redline").textContent=spec.drive.redline+" rpm";
+let car;
+try{
+  car=await (fleet[spec.id]?loadFleetCar(spec):spec.id==="rx7"?loadRx7Mesh():spec.id==="aoyama"?loadAoyamaMesh():loadS15Mesh());
+  await installInterior(car,spec);
+}catch(error){el("status").textContent="Не удалось загрузить модель: "+error.message;throw error;}
+el("save").hidden=spec.id!=="s15";scene.add(car.group);
 const exhaust=createExhaust(car,spec.id);
-const flame=document.querySelector("#flame");
-function showFlame(on){
-  exhaust(on,1);
-  flame.setAttribute("aria-pressed",String(on));
-  flame.textContent=on?"Скрыть огонь":"Выхлоп";
-}
-flame.onclick=()=>{
-  const on=flame.getAttribute("aria-pressed")!=="true";
-  if(on){
-    view(-1.5,.86,-4.95);
-    controls.target.set(0,.45,-2);
-    controls.update();
-  }
-  showFlame(on);
-  draw();
-};
-const controls=new OrbitControls(camera,r.domElement);controls.target.set(0,.68,0);controls.maxPolarAngle=1.56;
-function draw(){r.render(scene,camera)}
+const controls=new OrbitControls(camera,r.domElement);controls.minDistance=.19;controls.maxDistance=20;controls.maxPolarAngle=1.58;
+function draw(){r.render(scene,camera);}
 controls.addEventListener("change",draw);
-function view(x,y,z){showFlame(false);car.setInterior(false);camera.fov=29;camera.updateProjectionMatrix();controls.target.set(0,.68,0);camera.position.set(x,y,z);controls.update();draw()}
-function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);draw()}
-window.onresize=resize;resize();
-document.querySelector("#front").onclick=()=>view(5.35,1.32,4.7);
-document.querySelector("#side").onclick=()=>view(6.8,1,0);
-document.querySelector("#rear").onclick=()=>view(-4.3,1.9,-5.7);
-document.querySelector("#inside").onclick=()=>{
- showFlame(false);car.setInterior(true);camera.fov=80;camera.updateProjectionMatrix();controls.target.set(-.15,.77,.57);camera.position.set(-.24,1.088,-.307);if(car.eye){camera.position.copy(car.eye);controls.target.copy(car.eye).add(new T.Vector3(0,-.17,1))}controls.update();draw();
+function showFlame(on){exhaust(on,1);el("flame").setAttribute("aria-pressed",String(on));el("flame").textContent=on?"Скрыть огонь":"Выхлоп";}
+function mark(id){selectedShot=id;for(const btn of document.querySelectorAll("nav button"))btn.classList.toggle("active",btn.id===id);}
+function pose(id,eye,target,fov=29,interior=false){
+  showFlame(false);inside=interior;car.setInterior?.(interior);if(interior)car.updateCockpit?.({rpm:950,speed:0,gear:1,throttle:0,boost:0,wheelAngle:0});camera.fov=fov;camera.updateProjectionMatrix();
+  controls.target.set(...target);camera.position.set(...eye);controls.update();mark(id);draw();
+}
+const L=spec.length,W=spec.width,H=spec.height||1.25;
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);draw();}
+window.addEventListener("resize",resize);
+el("front").onclick=()=>pose("front",[5.35,1.55,4.9],[0,.66,0]);
+el("side").onclick=()=>pose("side",[7.2,1.02,0],[0,.69,0]);
+el("rear").onclick=()=>pose("rear",[-4.5,1.9,-5.7],[0,.66,0]);
+el("wheel").onclick=()=>{
+ const wheel=car.wheels.find(w=>w.position.x>0&&w.position.z>0)||car.wheels[0];const p=wheel.position;
+ pose("wheel",[p.x+1.66,p.y+.42,p.z+.36],[p.x,p.y,p.z],34);
 };
-document.querySelector("#save").onclick=()=>{
- const a=document.createElement("a");a.href=S15_URL;a.download=S15_URL.split("/").pop();a.click();
+el("headlamp").onclick=()=>pose("headlamp",[W*.92,.97,L*.5+1.30],[W*.26,.58,L*.48],38);
+el("tail").onclick=()=>pose("tail",[-W*.84,1.05,-L*.5-1.42],[-W*.23,.67,-L*.46],38);
+el("inside").onclick=()=>{
+ const e=car.eye?.toArray()||[-.356,1.123,-.262];pose("inside",e,[e[0],e[1]-.17,e[2]+1],78,true);
 };
-document.querySelector("#front").click();document.body.dataset.ready="1";
+el("console").onclick=()=>{
+ const e=car.eye?.toArray()||[-.356,1.123,-.262];pose("console",[e[0]*.70,e[1]-.035,e[2]-.07],[.04,.79,.27],69,true);
+};
+el("flame").onclick=()=>{
+ const on=el("flame").getAttribute("aria-pressed")!=="true";
+ if(on)pose("flame",[-1.5,.86,-4.95],[0,.45,-2.05],31);
+ showFlame(on);draw();
+};
+el("light").onclick=()=>{
+ night=!night;el("light").setAttribute("aria-pressed",String(night));el("light").textContent=night?"Дневной":"Ночной";
+ scene.background.setHex(night?0x070b12:0x171b22);scene.fog.color.copy(scene.background);
+ scene.environmentIntensity=night?.34:.78;key.intensity=night?.83:2.1;fill.intensity=night?.29:.72;rim.intensity=night?.98:.52;plane.material.color.setHex(night?0x1b2029:0x343b42);
+ draw();
+};
+el("save-shot").onclick=()=>{draw();const a=document.createElement("a");a.href=r.domElement.toDataURL("image/png");a.download="DriftKing-V5-"+spec.id+"-"+selectedShot+".png";a.click();};
+el("save").onclick=()=>{const a=document.createElement("a");a.href=S15_URL;a.download=S15_URL.split("/").pop();a.click();};
+resize();el("front").click();el("status").hidden=true;document.body.dataset.ready="1";
 </script>
+</body></html>

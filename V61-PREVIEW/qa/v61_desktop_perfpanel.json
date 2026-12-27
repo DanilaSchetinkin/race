@@ -1,0 +1,120 @@
+{
+  "version": "V6",
+  "capturedAt": "2026-12-27T01:23:22.209Z",
+  "device": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "vendor": "Google Inc. (Google)",
+    "gpuTimer": true
+  },
+  "viewport": {
+    "width": 1024,
+    "height": 576,
+    "pixelRatio": 1
+  },
+  "sessions": [
+    {
+      "id": "touge|high|s15|0|wet|drive|normal",
+      "meta": {
+        "map": "touge",
+        "quality": "high",
+        "car": "s15",
+        "camera": 0,
+        "wet": true,
+        "playing": true,
+        "mode": "normal"
+      },
+      "summary": {
+        "frames": 11,
+        "fps": 18.471872376154494,
+        "frameMs": 54.13636363636363,
+        "p95Ms": 117.19999999995343,
+        "p99Ms": 117.19999999995343,
+        "onePercentLowFps": 8.532423208194517,
+        "cpuSubmitMs": 93.26363636360674,
+        "gpuMs": null,
+        "drawCalls": 574.5454545454545,
+        "triangles": 1750726.6363636365,
+        "longFrames": 6
+      },
+      "samples": [
+        {
+          "ms": 72.10000000009313,
+          "cpu": 38.5999999998603,
+          "gpu": null,
+          "calls": 596,
+          "triangles": 1788339
+        },
+        {
+          "ms": 51.699999999953434,
+          "cpu": 35.89999999990687,
+          "gpu": null,
+          "calls": 592,
+          "triangles": 1785407
+        },
+        {
+          "ms": 47.10000000009313,
+          "cpu": 113,
+          "gpu": null,
+          "calls": 599,
+          "triangles": 1779732
+        },
+        {
+          "ms": 117.19999999995343,
+          "cpu": 40.5999999998603,
+          "gpu": null,
+          "calls": 574,
+          "triangles": 1741358
+        },
+        {
+          "ms": 47,
+          "cpu": 23.0999999998603,
+          "gpu": null,
+          "calls": 553,
+          "triangles": 1725952
+        },
+        {
+          "ms": 31.0999999998603,
+          "cpu": 20.200000000186265,
+          "gpu": null,
+          "calls": 536,
+          "triangles": 1704606
+        },
+        {
+          "ms": 28.4000000001397,
+          "cpu": 22.5,
+          "gpu": null,
+          "calls": 513,
+          "triangles": 1670993
+        },
+        {
+          "ms": 30.0999999998603,
+          "cpu": 20.4000000001397,
+          "gpu": null,
+          "calls": 478,
+          "triangles": 1623517
+        },
+        {
+          "ms": 33.200000000186265,
+          "cpu": 33.5999999998603,
+          "gpu": null,
+          "calls": 452,
+          "triangles": 1520887
+        },
+        {
+          "ms": 28.699999999953434,
+          "cpu": 99.5,
+          "gpu": null,
+          "calls": 630,
+          "triangles": 1823041
+        },
+        {
+          "ms": 108.89999999990687,
+          "cpu": 578.5,
+          "gpu": null,
+          "calls": 797,
+          "triangles": 2094161
+        }
+      ]
+    }
+  ]
+}

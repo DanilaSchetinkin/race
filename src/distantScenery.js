@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { addWanganCityDistrict } from "./wanganCity.js";
 
 function addInstanced(scene, geometry, material, spots, shadows = false) {
   if (!spots.length) return null;
@@ -25,74 +26,7 @@ function addDistantLights(scene, spots, color) {
 }
 
 export function addWanganDistantScenery(scene, samples) {
-  const craneMat = new THREE.MeshBasicMaterial({ color: 0x1a222c });
-  const facade = document.createElement("canvas");
-  facade.width = 128;
-  facade.height = 192;
-  const g = facade.getContext("2d");
-  g.fillStyle = "#182037";
-  g.fillRect(0, 0, 128, 192);
-  for (let i=0; i<128; i++) {
-    if (Math.sin(i*53.1)<0) continue;
-    g.fillStyle = i%4 ? "#758ca8" : "#f6b985";
-    g.fillRect(4+i%8*16, 5+Math.floor(i/8)*12, 8, 4);
-  }
-  const map = new THREE.CanvasTexture(facade);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const buildingMat = new THREE.MeshBasicMaterial({ map });
-  const cranes = [];
-  const buildings = [];
-  const stacks = [];
-  for (let i = 0; i < 8; i += 1) {
-    cranes.push({ x: -150 + i * 18, y: 10, z: -210, sy: 40, sx: 1.4, sz: 1.4 });
-    cranes.push({ x: -146 + i * 18, y: 30, z: -210, sx: 16, sy: 1.1, sz: 1.1, yaw: 0.2 });
-  }
-  for (let i = 0; i < 14; i += 1) {
-    buildings.push({
-      x: -180 + i * 26,
-      y: 1 + (i % 4) * 1.5,
-      z: 190,
-      sx: 16,
-      sy: 22 + (i % 4) * 3,
-      sz: 12,
-    });
-  }
-  for (let i = 0; i < 20; i += 1) {
-    stacks.push({
-      x: 150,
-      y: 2.2 + (i % 3) * 2.6,
-      z: -160 + i * 8,
-      sx: 2.6,
-      sy: 2.6,
-      sz: 6.2,
-    });
-  }
-  addInstanced(scene, new THREE.BoxGeometry(1, 1, 1), craneMat, cranes);
-  addInstanced(scene, new THREE.BoxGeometry(1, 1, 1), buildingMat, buildings);
-  addInstanced(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x243044 }), stacks);
-
-  const beacons = [];
-  const windows = [];
-  for (let i = 0; i < 10; i += 1) {
-    beacons.push({ x: -140 + i * 28, y: 34, z: -208 });
-    windows.push({ x: -170 + i * 28, y: 10, z: 184, sx: 0.4, sy: 0.4, sz: 0.4 });
-  }
-  addDistantLights(scene, beacons, 0xff4d4d);
-  addDistantLights(scene, windows, 0xffe2a8);
-
-  const masts = [];
-  for (let i = 8; i < samples.length; i += 70) {
-    const s = samples[i];
-    masts.push({
-      x: s.point.x + s.normal.x * 22,
-      y: (s.point.y + 8) / 2,
-      z: s.point.z + s.normal.z * 22,
-      sy: s.point.y + 28,
-      sx: 0.35,
-      sz: 0.35,
-    });
-  }
-  addInstanced(scene, new THREE.CylinderGeometry(1, 1, 1, 6), craneMat, masts);
+  addWanganCityDistrict(scene, samples);
 }
 
 export function addParkingScaleDetails(scene, floorCount, floorH, garageW, garageD) {

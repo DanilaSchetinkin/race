@@ -1,0 +1,12 @@
+CAR s15 {'playing': True, 'cam': 3, 'wet': True}
+DRIVE s15 {'speed': 18.883807140168702, 'yaw': 3.6207237418291394, 'cam': 3, 'wet': True}
+ERRS s15 []
+CAR rx7 {'playing': True, 'cam': 3, 'wet': True}
+DRIVE rx7 {'speed': 18.152126252094952, 'yaw': 3.630759100291574, 'cam': 3, 'wet': True}
+ERRS rx7 []
+CAR kaze {'playing': True, 'cam': 3, 'wet': True}
+DRIVE kaze {'speed': 17.122949918558145, 'yaw': 3.6602977786732613, 'cam': 3, 'wet': True}
+ERRS kaze []
+CAR aoyama {'playing': True, 'cam': 3, 'wet': True}
+DRIVE aoyama {'speed': 16.000248573072806, 'yaw': 3.5235827350883797, 'cam': 3, 'wet': True}
+ERRS aoyama []

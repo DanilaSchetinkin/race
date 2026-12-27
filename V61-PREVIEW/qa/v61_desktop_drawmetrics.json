@@ -1,0 +1,17 @@
+{
+  "spawn": {
+    "calls": 642,
+    "triangles": 1795979,
+    "instances": 21358
+  },
+  "entry": {
+    "calls": 452,
+    "triangles": 1520887,
+    "instances": 16340
+  },
+  "turn": {
+    "calls": 797,
+    "triangles": 2094161,
+    "instances": 28218
+  }
+}

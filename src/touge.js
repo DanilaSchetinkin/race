@@ -1,7 +1,12 @@
+import { addForestFloor } from "./landscape.js";
+import { preparePassVisibility } from "./passVisibility.js";
+import { applyTougePbr, applyTougeTerrainPbr } from "./tougeTextures.js";
 import { addCones } from "./clipMarkers.js";
+import { addSceneryRoadside, roadsideSiteFootprints } from "./sceneryRoadside.js";
+import { randomStream } from "./random.js";
 import { passGate } from "./landmarks.js";
 import { addNightSky } from "./night.js";
-import { plantTrees, dressRoad, addCurveBoards, bendAt, addRetainingWalls } from "./mountain.js";
+import { plantTrees, dressRoad, addCurveBoards, bendAt, addRetainingWalls, addRoadDrainage, addRoadSurfaceMarkings } from "./mountain.js";
 import { reach } from "./contact.js";
 import { bounce } from "./physics.js";
 import * as THREE from "three";
@@ -23,15 +28,22 @@ const CORNER_R = 20;
 const HAIRPIN_R = 16;
 
 function makeRailMaps() {
-  const canvas = makeCanvas(256);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#8d97a6";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 3) {
-    ctx.fillStyle = y % 6 === 0 ? "rgba(255,255,255,0.08)" : "rgba(20,24,30,0.08)";
-    ctx.fillRect(0, y, 256, 1);
+  const canvas=makeCanvas(512),ctx=canvas.getContext("2d"),rnd=randomStream(5019);
+  ctx.fillStyle="#a2a5a4";ctx.fillRect(0,0,512,512);
+  // Zinc crystallization: small irregular flat facets, not visible repeating
+  // bands. Muted abrasion and wet streaks run along the rolled steel.
+  for(let i=0;i<8500;i++){
+    const x=rnd()*512,y=rnd()*512,r=1.1+rnd()*5.6,shade=132+Math.floor(rnd()*48);
+    ctx.fillStyle=`rgba(${shade},${shade+2},${shade+1},.22)`;ctx.beginPath();
+    const a=rnd()*Math.PI*2;
+    for(let k=0;k<6;k++){const a1=a+k*Math.PI/3,rr=r*(.58+rnd()*.62),px=x+Math.cos(a1)*rr,py=y+Math.sin(a1)*rr;if(k===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+    ctx.closePath();ctx.fill();
   }
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 4);
+  for(let i=0;i<190;i++){
+    const y=rnd()*512,x=rnd()*512,w=10+rnd()*120;
+    ctx.fillStyle=rnd()>.5?"rgba(232,234,228,.10)":"rgba(74,76,71,.12)";ctx.fillRect(x,y,w,1+rnd()*1.3);
+  }
+  const map=configureCanvasTexture(new THREE.CanvasTexture(canvas),1,1);map.anisotropy=8;return map;
 }
 
 function dirFromHeading(heading) {
@@ -299,219 +311,324 @@ function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
   scene.add(road);
 }
 
-function addShoulders(scene, samples, roadHalf) {
-  const positions = [];
-  const indices = [];
-  const shoulder = 1.35;
-
-  for (let i = 0; i < samples.length; i += 1) {
-    const s = samples[i];
-    const leftIn = s.point.clone().addScaledVector(s.normal, roadHalf);
-    const leftOut = s.point.clone().addScaledVector(s.normal, roadHalf + shoulder);
-    const rightIn = s.point.clone().addScaledVector(s.normal, -roadHalf);
-    const rightOut = s.point.clone().addScaledVector(s.normal, -(roadHalf + shoulder));
-    positions.push(
-      leftOut.x, s.point.y - 0.02, leftOut.z,
-      leftIn.x, s.point.y + 0.01, leftIn.z,
-      rightIn.x, s.point.y + 0.01, rightIn.z,
-      rightOut.x, s.point.y - 0.02, rightOut.z,
-    );
-    const next = (i + 1) % samples.length;
-    const a = i * 4;
-    const b = next * 4;
-    indices.push(a, b, a + 1, a + 1, b, b + 1);
-    indices.push(a + 2, b + 2, a + 3, a + 3, b + 2, b + 3);
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({ color: 0x2a2d28, roughness: 0.92, metalness: 0.02 }),
-  );
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-}
-
-function addGuardrails(scene, samples, roadHalf) {
-  const railMat = new THREE.MeshStandardMaterial({
-    map: makeRailMaps(),
-    color: 0xd5dde8,
-    metalness: 0.62,
-    roughness: 0.34,
-  });
-  const postMat = new THREE.MeshStandardMaterial({
-    color: 0x8b929c,
-    metalness: 0.45,
-    roughness: 0.4,
-  });
-  const railGeo = new THREE.BoxGeometry(.115, .29, 1, 1, 8, 1);
-  const rib = railGeo.attributes.position;
-  for (let i=0; i<rib.count; i++) {
-    const fold = Math.sin(Math.PI * rib.getY(i) / .145);
-    rib.setX(i, rib.getX(i) * (.48+.65*fold*fold));
-  }
-  railGeo.computeVertexNormals();
-  const postGeo = new THREE.BoxGeometry(0.12, 0.78, 0.12);
-  const dummy = new THREE.Object3D();
-  const railCount = samples.length * 2;
-  const rails = new THREE.InstancedMesh(railGeo, railMat, railCount);
-  const posts = new THREE.InstancedMesh(postGeo, postMat, railCount);
-  rails.castShadow = true;
-  posts.castShadow = true;
-
-  let index = 0;
-  for (let i = 0; i < samples.length; i += 1) {
-    const s = samples[i];
-    const next = samples[(i + 1) % samples.length];
-    for (const side of [1, -1]) {
-      const offset=side*(roadHalf+.58);
-      const pos=s.point.clone().addScaledVector(s.normal,offset);
-      const end=next.point.clone().addScaledVector(next.normal,offset);
-      const delta=end.clone().sub(pos);
-      const yaw=Math.atan2(delta.x,delta.z);
-      const pitch=Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
-      const len=delta.length()+.045;
-      dummy.position.copy(pos).lerp(end,.5);
-      dummy.position.y+=.58;
-      dummy.rotation.order = "YXZ";
-      dummy.rotation.y = yaw;
-      dummy.rotation.x = -pitch;
-      dummy.rotation.z = 0;
-      dummy.scale.set(1, 1, len);
-      dummy.updateMatrix();
-      rails.setMatrixAt(index, dummy.matrix);
-
-      dummy.position.set(pos.x, s.point.y + 0.39, pos.z);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      posts.setMatrixAt(index, dummy.matrix);
-      index += 1;
-    }
-  }
-
-  rails.instanceMatrix.needsUpdate = true;
-  posts.instanceMatrix.needsUpdate = true;
-  scene.add(rails);
-  scene.add(posts);
-}
-
-function nearestSampleDistance(x, z, samples) {
-  let best = Infinity;
-  let bestY = 0;
-  for (let i = 0; i < samples.length; i += 2) {
-    const p = samples[i].point;
-    const d = (p.x - x) ** 2 + (p.z - z) ** 2;
-    if (d < best) {
-      best = d;
-      bestY = p.y;
-    }
-  }
-  return { dist: Math.sqrt(best), y: bestY };
-}
-
-function addHillside(scene, samples, roadHalf) {
-  const bounds = roadBounds(samples, 46);
-  const width = bounds.maxX - bounds.minX;
-  const depth = bounds.maxZ - bounds.minZ;
-  const cols = 56;
-  const rows = 56;
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-  const centroid = samples.reduce(
-    (acc, sample) => {
-      acc.x += sample.point.x;
-      acc.z += sample.point.z;
-      return acc;
-    },
-    { x: 0, z: 0 },
-  );
-  centroid.x /= samples.length;
-  centroid.z /= samples.length;
-
-  for (let iz = 0; iz <= rows; iz += 1) {
-    for (let ix = 0; ix <= cols; ix += 1) {
-      const x = bounds.minX + (ix / cols) * width;
-      const z = bounds.minZ + (iz / rows) * depth;
-      const near = nearestSampleDistance(x, z, samples);
-      const toCenter = Math.hypot(x - centroid.x, z - centroid.z);
-      const hill = Math.max(0, 18 - toCenter * 0.12);
-      let y = near.y - 1.15 - Math.max(0, near.dist - roadHalf) * 0.22 + hill * 0.18;
-      if (near.dist < roadHalf + 1.6) y = near.y - 0.55;
-      positions.push(x, y, z);
-      uvs.push(ix / cols, iz / rows);
-    }
-  }
-
-  for (let iz = 0; iz < rows; iz += 1) {
-    for (let ix = 0; ix < cols; ix += 1) {
-      const a = iz * (cols + 1) + ix;
-      const b = a + 1;
-      const c = a + (cols + 1);
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
-  geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uvs), 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-
-  const hillside = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({
-      map: makeTougeGroundMaps(),
-      color: 0xb7c4a8,
-      roughness: 0.96,
-      metalness: 0.02,
-    }),
-  );
-  hillside.receiveShadow = true;
-  scene.add(hillside);
-
-  addRetainingWalls(scene, samples, roadHalf, centroid);
-}
-
-function addTrees(scene, samples, roadHalf) {
-  const spots = [];
-
-  for (let i = 0; i < samples.length; i += 4) {
-    const s = samples[i];
-    for (const side of [1, -1]) {
-      const dist = roadHalf + 8.5 + ((i * 13 + side * 5 + 7) % 7);
-      const x = s.point.x + s.normal.x * side * dist;
-      const z = s.point.z + s.normal.z * side * dist;
-      const near = nearestSampleDistance(x, z, samples);
-      if (near.dist < roadHalf + 6.5) continue;
-      spots.push({ x, y: near.y - 0.4, z, scale: 0.85 + ((i + side + 8) % 5) * 0.08 });
-      const offset = 6 + (i * 3) % 11;
-      const bx = x + s.normal.x * side * offset + s.tangent.x * 4;
-      const bz = z + s.normal.z * side * offset + s.tangent.z * 4;
-      const back = nearestSampleDistance(bx, bz, samples);
-      if (back.dist > roadHalf + 11 && i % 12) {
-        spots.push({ x: bx, y: back.y, z: bz, scale: 1 + (i % 7) * .063 });
+function addShoulders(scene, samples, roadHalf, terrain) {
+  // Narrow paved verge, concrete drain ledge, then an irregular gravel seam.
+  const positions=[], uvs=[], indices=[], colors=[];
+  // PBR gravel albedo already carries the dark pigment. A near-neutral
+  // vertex tint is necessary here: old dark tints multiplied the new map
+  // into a black trench. Extend the gravel lip to meet exact terrain.
+  const profile=[[0,.025,0xbcbab1],[.42,.012,0xcac6b8],[1.35,-.06,0xc4bfaf],[1.76,-.15,0xd4cbb9],[2.12,-.36,0xb9b3a5],[2.77,-.68,0x999e84]];
+  const tint=new THREE.Color();
+  for(const side of [-1,1]){
+    let len=0;
+    const base=positions.length/3;
+    for(let i=0;i<=samples.length;i++){
+      const s=samples[i%samples.length];
+      if(i)len+=s.point.distanceTo(samples[i-1].point);
+      for(let j=0;j<profile.length;j++){
+        const [dist,dy,color]=profile[j];
+        const uneven=j>2? .09*Math.sin(i*.68)+.06*Math.sin(i*1.72):0;
+        const p=s.point.clone().addScaledVector(s.normal,side*(roadHalf+dist+uneven));
+        const y=j===profile.length-1?terrain.height(p.x,p.z)+.032:p.y+dy;
+        positions.push(p.x,y,p.z);
+        uvs.push((dist+uneven)/1.9,len/2.5);
+        tint.setHex(color).multiplyScalar(.87+.09*Math.sin(i*.41+j*1.4)+.04*Math.sin(i*2.7));
+        colors.push(tint.r,tint.g,tint.b);
+        if(i&&j){
+          const d=base+i*profile.length+j,a=d-profile.length-1,b=d-profile.length,c=d-1;
+          if(side<0)indices.push(a,c,b,c,d,b);else indices.push(a,b,c,c,b,d);
+        }
       }
     }
   }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  // Tileable grit at real-world scale, independently of the asphalt shader.
+  const canvas=makeCanvas(128),ctx=canvas.getContext("2d"),rand=randomStream(918);
+  ctx.fillStyle="#a5a29a";ctx.fillRect(0,0,128,128);
+  for(let i=0;i<3200;i++){
+    const c=65+Math.floor(rand()*165);
+    ctx.fillStyle="rgb("+c+","+Math.max(0,c-3)+","+Math.max(0,c-9)+")";
+    ctx.fillRect(rand()*128,rand()*128,.5+rand()*2.2,.7+rand()*1.7);
+  }
+  const map=configureCanvasTexture(new THREE.CanvasTexture(canvas),1,1);
+  const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,vertexColors:true,side:THREE.DoubleSide,roughness:.89,metalness:.015}));
+  applyTougePbr(mesh.material,"gravel",1.7);
+  // Approximate soft bouncing light from the wet roadway onto the otherwise
+  // fully occluded verge, retaining the textured albedo rather than a glow.
+  mesh.material.customProgramCacheKey=()=>"gravel-soft-indirect-v4";
+  mesh.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <emissivemap_fragment>","#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb*.18+vec3(.001,.0011,.001);");
+  };
+  mesh.name="Paved shoulders and gravel verge";
+  mesh.receiveShadow=true;scene.add(mesh);
 
-  plantTrees(scene, spots);
+  // The actual compacted edge strip sits just above the graded terrain.
+  // This independent surface closes the dark lip alongside the rail even
+  // where the lower shoulder is hidden by the coarse terrain triangulation.
+  // It is visual only, begins outside the original road half-width, and has
+  // a soft baked diffuse bounce in addition to the practical light response.
+  const lipPos=[],lipUV=[],lipIndex=[],cross=[[.012,.052],[.36,.041],[.76,.013],[1.30,-.025]];
+  for(const side of [-1,1]){
+    const base=lipPos.length/3;let len=0;
+    for(let i=0;i<=samples.length;i++){
+      const s=samples[i%samples.length];
+      if(i)len+=s.point.distanceTo(samples[i-1].point);
+      for(let j=0;j<cross.length;j++){
+        const [dist,dy]=cross[j];
+        const d=dist+(j===cross.length-1?.065*Math.sin(i*.68):0);
+        const p=s.point.clone().addScaledVector(s.normal,side*(roadHalf+d));
+        lipPos.push(p.x,p.y+dy,p.z);lipUV.push(dist/1.6,len/2.1);
+        if(i&&j){const q=base+i*cross.length+j,a=q-cross.length-1,b=q-cross.length,c=q-1;if(side<0)lipIndex.push(a,c,b,c,q,b);else lipIndex.push(a,b,c,c,b,q);}
+      }
+    }
+  }
+  const lipGeo=new THREE.BufferGeometry();lipGeo.setAttribute("position",new THREE.Float32BufferAttribute(lipPos,3));
+  lipGeo.setAttribute("uv",new THREE.Float32BufferAttribute(lipUV,2));lipGeo.setIndex(lipIndex);lipGeo.computeVertexNormals();
+  // A separate local texture copy remains valid when the PBR material swaps
+  // its low-resolution fallback for the bundled gravel maps.
+  const lipMap=configureCanvasTexture(new THREE.CanvasTexture(canvas),1,1);
+  const lipMat=new THREE.MeshStandardMaterial({map:lipMap,color:0xb3ada1,emissive:0xb4ad9a,emissiveMap:lipMap,emissiveIntensity:.16,
+    roughness:.92,metalness:0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  if(typeof window!=="undefined"){
+    let disposed=false;lipMat.addEventListener("dispose",()=>disposed=true);
+    new THREE.TextureLoader().setPath(import.meta.env.BASE_URL+"touge-real/").loadAsync("gravel.jpg").then(tex=>{
+      if(disposed){tex.dispose();return;}
+      tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=8;
+      lipMat.map=lipMat.emissiveMap=tex;lipMap.dispose();lipMat.needsUpdate=true;
+    }).catch(()=>{});
+  }
+  const lip=new THREE.Mesh(lipGeo,lipMat);lip.name="Compacted gravel verge lip";lip.receiveShadow=true;scene.add(lip);
+}
+
+// A pressed galvanized W-rail, rather than a solid beam. The corrugated
+// sheet, rolled edges, slight overlap and road-facing mounting side read
+// correctly when viewed from the moving car or in the rear-view mirror.
+function guardrailSheetGeometry(){
+  const shape=[[-.152,.008],[-.143,.021],[-.116,.053],[-.093,.079],[-.063,.078],[-.032,.047],[0,.016],[.032,.047],[.063,.078],[.093,.079],[.116,.053],[.143,.021],[.152,.008]];
+  const positions=[],uvs=[],index=[],n=shape.length;
+  for(let layer=0;layer<2;layer++)for(let end=0;end<2;end++)for(let j=0;j<n;j++){
+    const [y,x]=shape[j];positions.push(x-layer*.009,y,end-.5);uvs.push(end,j/(n-1));
+  }
+  for(let layer=0;layer<2;layer++)for(let j=0;j<n-1;j++){
+    const a=layer*n*2+j,b=a+n;
+    if(layer===0)index.push(a,a+1,b,b,a+1,b+1);else index.push(a,b,a+1,b,b+1,a+1);
+  }
+  for(const j of [0,n-1]){
+    const a=j,b=n+j,c=2*n+j,d=3*n+j;
+    index.push(a,c,b,b,c,d);
+  }
+  for(const end of [0,1])for(let j=0;j<n-1;j++){
+    const a=end*n+j,b=a+2*n;
+    index.push(a,a+1,b,b,a+1,b+1);
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));geo.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));geo.setIndex(index);geo.computeVertexNormals();return geo;
+}
+function addGuardrails(scene, samples, roadHalf) {
+  const railMat = new THREE.MeshStandardMaterial({map:makeRailMaps(),color:0xd9d8d0,metalness:.48,roughness:.48,side:THREE.DoubleSide});
+  const postMat = new THREE.MeshStandardMaterial({color:0xb1b5b4,metalness:.46,roughness:.59});
+  const blockMat = new THREE.MeshStandardMaterial({color:0x858b88,metalness:.37,roughness:.62});
+  const dummy=new THREE.Object3D(), railCount=samples.length*2, railWeather=randomStream(62953);
+  const rails=new THREE.InstancedMesh(guardrailSheetGeometry(),railMat,railCount);
+  const posts=new THREE.InstancedMesh(new THREE.CylinderGeometry(.062,.076,.78,12),postMat,railCount);
+  const caps=new THREE.InstancedMesh(new THREE.CylinderGeometry(.065,.067,.018,12),postMat,railCount);
+  const mounts=new THREE.InstancedMesh(new THREE.BoxGeometry(.115,.19,.15),blockMat,railCount);
+  const joints=new THREE.InstancedMesh(new THREE.BoxGeometry(.015,.22,.075),blockMat,railCount);
+  rails.castShadow=true;rails.receiveShadow=true;posts.castShadow=true;posts.receiveShadow=true;
+  let index=0;
+  for(let i=0;i<samples.length;i++){
+    const s=samples[i],next=samples[(i+1)%samples.length];
+    for(const side of [1,-1]){
+      const pos=s.point.clone().addScaledVector(s.normal,side*(roadHalf+.58));
+      const end=next.point.clone().addScaledVector(next.normal,side*(roadHalf+.58));
+      const delta=end.clone().sub(pos), yaw=Math.atan2(delta.x,delta.z), pitch=Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
+      // Local +X is on the traffic side of both rails, sheet front outside
+      // the original lane and unchanged barrier collision envelope.
+      const facing=yaw+(side<0?Math.PI:0), turnPitch=side<0?pitch:-pitch;
+      dummy.position.copy(pos).lerp(end,.5);dummy.position.y+=.58;dummy.rotation.set(turnPitch,facing,0,"YXZ");dummy.scale.set(1,1,delta.length()+.085);dummy.updateMatrix();rails.setMatrixAt(index,dummy.matrix);
+      const weather=.83+.17*railWeather(), oxide=railWeather();rails.setColorAt(index,new THREE.Color().setRGB(weather,weather*(.97-.025*oxide),weather*(.90-.03*oxide)));
+      const back=pos.clone().addScaledVector(s.normal,side*.09);
+      dummy.rotation.set(0,facing,0);dummy.scale.set(1,1,1);dummy.position.copy(back).y+=.39;dummy.updateMatrix();posts.setMatrixAt(index,dummy.matrix);
+      dummy.position.copy(back).y+=.792;dummy.updateMatrix();caps.setMatrixAt(index,dummy.matrix);
+      dummy.position.copy(pos).addScaledVector(s.normal,side*.052).y+=.58;dummy.updateMatrix();mounts.setMatrixAt(index,dummy.matrix);
+      dummy.position.copy(pos).addScaledVector(s.normal,-side*.027).y+=.58;dummy.rotation.set(turnPitch,facing,0,"YXZ");dummy.updateMatrix();joints.setMatrixAt(index,dummy.matrix);
+      const steel=.83+.14*railWeather();posts.setColorAt(index,new THREE.Color().setRGB(steel,steel,steel*.94));index++;
+    }
+  }
+  rails.name="Pressed galvanized W-beam rails";posts.name="Round guardrail support posts";caps.name="Post caps";mounts.name="Guardrail mounting blocks";joints.name="W-beam splice plates";
+  for (const mesh of [rails, posts, caps, mounts, joints]) mesh.userData.roadsideRange = Infinity;
+  scene.add(rails,posts,caps,mounts,joints);
+}
+
+function terrainModel(samples, roadHalf) {
+  const centre=samples.reduce((a,s)=>a.add(s.point),new THREE.Vector3()).divideScalar(samples.length);
+  const bounds=roadBounds(samples,80);
+  const width=bounds.maxX-bounds.minX, depth=bounds.maxZ-bounds.minZ;
+  const cols=Math.ceil(width/1.8), rows=Math.ceil(depth/1.8);
+  const heights=new Float32Array((cols+1)*(rows+1));
+  // Distance and grade interpolate along actual road segments, eliminating
+  // artificial ledges from jumping between nearest sample nodes.
+  function nearest(x,z){
+    let best=Infinity,by=0,bx=0,bz=0;
+    for(let i=0;i<samples.length;i++){
+      const a=samples[i].point,b=samples[(i+1)%samples.length].point;
+      const dx=b.x-a.x,dz=b.z-a.z;
+      const u=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+      const px=a.x+u*dx,pz=a.z+u*dz,d=(x-px)**2+(z-pz)**2;
+      if(d<best){best=d;by=a.y+(b.y-a.y)*u;bx=px;bz=pz;}
+    }
+    const nx=x-bx,nz=z-bz, cx=centre.x-bx,cz=centre.z-bz;
+    const inward=(nx*cx+nz*cz)/Math.max(1,Math.hypot(nx,nz)*Math.hypot(cx,cz));
+    return {dist:Math.sqrt(best),y:by,inward,bx,bz};
+  }
+  const ease=(a,b,t)=>THREE.MathUtils.smoothstep(t,a,b);
+  function raw(x,z,n=nearest(x,z)){
+    const d=n.dist;
+    if(d<roadHalf+2.55)return n.y-.7;
+    // Broad inner ridge, scalloped forest slopes and lower, open valley.
+    const inner=ease(-.26,.68,n.inward);
+    const verge=ease(roadHalf+2.55,roadHalf+14,d);
+    const far=ease(roadHalf+12,roadHalf+58,d);
+    // Add anisotropic gullies and eroded strata rather than regular round hills.
+    const broken=Math.sin(x*.17+z*.035)*.60 + Math.sin(z*.12-x*.043)*.92 + Math.sin(x*.046+z*.071)*1.9
+      + Math.sin(x*.32-z*.16+Math.sin(z*.065)*2.1)*.52+Math.sin((x+z)*.74)*.15;
+    const massif=7.6+Math.sin((x-z)*.025)*4.3+Math.cos((x+z)*.034)*3.2;
+    const inward=3.0+massif*.71+far*(9+massif*.62)+broken;
+    const outward=-2.7-verge*2.0-far*(13+2.6*Math.sin(z*.04+x*.025))+broken*.56;
+    return n.y-.70+verge*THREE.MathUtils.lerp(outward,inward,inner);
+  }
+  for(let iz=0;iz<=rows;iz++)for(let ix=0;ix<=cols;ix++){
+    const x=bounds.minX+ix/cols*width,z=bounds.minZ+iz/rows*depth;
+    heights[iz*(cols+1)+ix]=raw(x,z);
+  }
+  // Match exact triangulation, so trunks, rocks and roots sit on the mesh.
+  function height(x,z){
+    const u=THREE.MathUtils.clamp((x-bounds.minX)/width*cols,0,cols-.0001);
+    const v=THREE.MathUtils.clamp((z-bounds.minZ)/depth*rows,0,rows-.0001);
+    const ix=Math.floor(u),iz=Math.floor(v),f=u-ix,g=v-iz,a=iz*(cols+1)+ix;
+    const h00=heights[a],h10=heights[a+1],h01=heights[a+cols+1],h11=heights[a+cols+2];
+    return f+g<=1?h00+(h10-h00)*f+(h01-h00)*g:h11+(h01-h11)*(1-f)+(h10-h11)*(1-g);
+  }
+  return {centre,bounds,width,depth,cols,rows,heights,nearest,height,inward:(x,z)=>nearest(x,z).inward};
+}
+
+function addHillside(scene, samples, roadHalf, terrain) {
+  const {bounds,width,depth,cols,rows,heights,centre}=terrain;
+  const positions=[],uvs=[],indices=[],colors=[],rock=[];
+  const tint=new THREE.Color();
+  for(let iz=0;iz<=rows;iz++)for(let ix=0;ix<=cols;ix++){
+    const x=bounds.minX+ix/cols*width,z=bounds.minZ+iz/rows*depth;
+    const n=terrain.nearest(x,z),y=heights[iz*(cols+1)+ix];
+    positions.push(x,y,z);
+    uvs.push(x/4,z/4);
+    const d=n.dist-roadHalf;
+    const mottled=.88+.16*Math.sin(x*.24+z*.097)+.11*Math.sin(z*.38-x*.172);
+    tint.setHex(d<3.0?0xe0d4c3:0xc2c5ad).multiplyScalar(mottled);
+    colors.push(tint.r,tint.g,tint.b);
+    const slopeX=(heights[iz*(cols+1)+Math.min(cols,ix+1)]-heights[iz*(cols+1)+Math.max(0,ix-1)])/(2*width/cols);
+    const slopeZ=(heights[Math.min(rows,iz+1)*(cols+1)+ix]-heights[Math.max(0,iz-1)*(cols+1)+ix])/(2*depth/rows);
+    const angle=Math.hypot(slopeX,slopeZ), pockets=.53+.34*Math.sin(x*.087+z*.137)+.13*Math.cos(x*.31-z*.21);
+    rock.push(THREE.MathUtils.smoothstep(angle,.27,.87)*pockets*1.1*(.40+.60*THREE.MathUtils.smoothstep(d,2.1,4.7)));
+  }
+  for(let iz=0;iz<rows;iz++)for(let ix=0;ix<cols;ix++){
+    const a=iz*(cols+1)+ix,b=a+1,c=a+cols+1,d=c+1;
+    indices.push(a,c,b,b,c,d);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uvs,2));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  geo.setAttribute("rockBlend",new THREE.Float32BufferAttribute(rock,1));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  const map=makeTougeGroundMaps();map.repeat.set(1,1);
+  const hillside=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,vertexColors:true,roughness:.95,metalness:.015}));
+  applyTougeTerrainPbr(hillside.material);
+  hillside.name="Sculpted mountain forest ridges and valley";
+  hillside.receiveShadow=true;scene.add(hillside);
+  addRetainingWalls(scene,samples,roadHalf,centre);
+}
+
+function addTrees(scene,samples,roadHalf,terrain) {
+  const spots=[], treeSpots=[], rand=randomStream(783654);
+  function plant(x,z,d,scale,kind){
+    const near=terrain.nearest(x,z);
+    const woody=kind!=="shrub"&&kind!=="fern";
+    if(terrain.visualExclusions?.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+(woody?1.1:.6)))return;
+    if(near.dist<roadHalf+(woody?4.7:2.75))return;
+    if(woody && treeSpots.some(p=>Math.hypot(p.x-x,p.z-z)<3.05))return;
+    const groundY=terrain.height(x,z);
+    const spot={x,y:groundY,z,groundY,scale,distance:near.dist,kind,groundHeight:terrain.height};
+    spots.push(spot);if(woody)treeSpots.push(spot);
+  }
+  // Irregular clusters of mature trees, saplings and understory.
+  for(let i=0;i<samples.length;i+=3){
+    const s=samples[i];
+    for(const side of [-1,1]){
+      const xj=(rand()-.5)*5.5;
+      for(let band=0;band<3;band++){
+        if(band===2&&rand()<.4)continue;
+        const off=roadHalf+5.25+band*9+rand()*7.8;
+        const along=xj+(rand()-.5)*7.4;
+        const p=s.point.clone().addScaledVector(s.normal,side*off).addScaledVector(s.tangent,along);
+        // A tiny spring cherry stand near the overlook, not pink across the forest.
+        const cherry=band===0 && side===1 && i>=48&&i<=66;
+        plant(p.x,p.z,off,cherry?.68+rand()*.16:.8+rand()*.45+(band===2?.18:0),cherry?"cherry":undefined);
+      }
+      if(rand()<.95){
+        const off=roadHalf+2.8+rand()*2.1;
+        const p=s.point.clone().addScaledVector(s.normal,side*off).addScaledVector(s.tangent,(rand()-.5)*4.5);
+        plant(p.x,p.z,off,.60+rand()*.90,rand()<.54?"shrub":"fern");
+      }
+    }
+  }
+  // Bound instance count independent of RNG and place far trees first only
+  // when sufficient near roadside vegetation already exists.
+  const trees=treeSpots.sort((a,b)=>a.distance-b.distance).slice(0,350);
+  const low=spots.filter(p=>p.kind==="shrub"||p.kind==="fern").slice(0,225);
+  plantTrees(scene,[...trees,...low]);
+}
+
+// A little moisture scattering around individual rural luminaires. Unlike
+// uniform screen fog, this inexpensive transparent shell is localized, fades
+// at its edges and endpoints, and is only appreciable in wet weather.
+function localLampMist(scene,origin,aim) {
+  const dir=origin.clone().sub(aim), length=dir.length();
+  if(length<.1)return;
+  const geo=new THREE.ConeGeometry(3.05,length,32,8,true);
+  const mat=new THREE.ShaderMaterial({
+    uniforms:{mistWet:{value:0}},
+    vertexShader:`varying vec3 vN;varying vec3 vToCam; varying vec2 vUV;
+      void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vToCam=-mv.xyz;vN=normalMatrix*normal;vUV=uv;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`uniform float mistWet; varying vec3 vN; varying vec3 vToCam; varying vec2 vUV;
+      void main(){float softness=pow(abs(dot(normalize(vN),normalize(vToCam))),1.7);
+        float vertical=sin(3.14159265*vUV.y);vertical=pow(max(0.,vertical),1.2);
+        float distanceFade=1.-smoothstep(27.,66.,length(vToCam));
+        gl_FragColor=vec4(.47,.30,.15,softness*vertical*distanceFade*(.004+.020*mistWet));}`,
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,blending:THREE.AdditiveBlending,toneMapped:false
+  });
+  const beam=new THREE.Mesh(geo,mat);beam.name="Street light rain mist";
+  beam.position.copy(origin).lerp(aim,.5);beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+  beam.renderOrder=3;
+  let road=null;
+  beam.onBeforeRender=(_,world)=>{road??=world.getObjectByName("touge-asphalt");mat.uniforms.mistWet.value=road?.material?.userData?.wet?1:0;};
+  scene.add(beam);
 }
 
 function addRoadsideLamps(scene, samples, roadHalf) {
+  const lamps = [];
   const poleGeo = new THREE.CylinderGeometry(.065, .105, 6, 8);
   const armGeo = new THREE.CylinderGeometry(.048, .055, 1, 8);
   const headGeo = new THREE.BoxGeometry(.95, .15, .41);
   const steel = new THREE.MeshStandardMaterial({ color: 0x637084, metalness: .48, roughness: .45 });
-  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 3.2, 1.24) });
+  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.02, 1.05) });
   const up = new THREE.Vector3(0,1,0);
-  // Keep the same point-light budget. Project the lamps past the shoulder
-  // so their pools actually reach the turn-in and the outside wheel track.
-  for (let i = 8, k = 0; i < samples.length; i += 18, k++) {
+  // Sparse rural luminaires, each with a matching physical pool of light.
+  // Vary spacing to avoid a regular tunnel of lights through the forest.
+  const spacings = [23, 31, 26, 19, 34, 24, 28];
+  for (let i = 8, k = 0; i < samples.length; i += spacings[k % spacings.length], k++) {
     const s = samples[i];
     const side = Math.sign(bendAt(samples, i+2)) || (k % 2 ? 1 : -1);
     const base = s.point.clone().addScaledVector(s.normal, side*(roadHalf + 1.53));
@@ -532,44 +649,41 @@ function addRoadsideLamps(scene, samples, roadHalf) {
     head.scale.set(.9,.38,.84);
     head.name = "street-lamp";
     scene.add(pole, arm, hood, head);
-    if (k % 2 === 0) {
-      const light = new THREE.PointLight(0xffbf89, 84, 26, 2);
-      light.position.copy(end).y -= .22;
-      light.userData.nearOnly = Math.abs(bendAt(samples,i+2)) < .15;
-      scene.add(light);
-    }
+    // Shielded road luminaire: directed down and slightly toward the centre,
+    // not an omnidirectional bulb that illuminates the treetops and sky.
+    const light = new THREE.SpotLight(0xffc48e, 180, 34, .94, .72, 2);
+    light.position.copy(end).y -= .22;
+    light.target.position.copy(s.point).addScaledVector(s.normal, side*.9);
+    lamps.push(light);
+    scene.add(light,light.target);
+    localLampMist(scene,light.position,light.target.position.clone().add(new THREE.Vector3(0,.35,0)));
   }
+  return lamps;
 }
 
 function addRoadsideReflectors(scene, samples, roadHalf) {
-  const count = samples.length;
-  const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(.12,.27,.11),
-    new THREE.MeshStandardMaterial({color:0x282e38}),count);
-  const lenses = new THREE.InstancedMesh(new THREE.CylinderGeometry(.065,.065,.14,10),
-    new THREE.MeshBasicMaterial({color:new THREE.Color(1.7,.98,.46)}),count);
-  const dummy = new THREE.Object3D();
-  let n = 0;
-  for (let i = 0; i < samples.length; i+=2) {
-    const s = samples[i], bend = bendAt(samples,i);
-    if (Math.abs(bend)<.16 && i%4) continue;
-    for (const side of [-1,1]) {
-      dummy.position.copy(s.point).addScaledVector(s.normal,side*(roadHalf+.58));
-      dummy.position.y += .82;
-      dummy.rotation.set(0,Math.atan2(s.tangent.x,s.tangent.z)-side*.38,0,"YXZ");
-      dummy.updateMatrix();
-      posts.setMatrixAt(n,dummy.matrix);
-      dummy.rotation.x = Math.PI/2;
-      dummy.position.y += .1;
-      dummy.updateMatrix();
-      lenses.setMatrixAt(n,dummy.matrix);
-      lenses.setColorAt(n++,new THREE.Color(side*bend>0 ? 0xff8526 : 0xfff9df));
+  const count=samples.length;
+  const posts=new THREE.InstancedMesh(new THREE.BoxGeometry(.061,.18,.061),new THREE.MeshStandardMaterial({color:0x9ca19b,metalness:.37,roughness:.7}),count);
+  const housings=new THREE.InstancedMesh(new THREE.CylinderGeometry(.051,.055,.046,14),new THREE.MeshStandardMaterial({color:0x393e3d,roughness:.67}),count);
+  const lenses=new THREE.InstancedMesh(new THREE.CylinderGeometry(.043,.043,.012,16),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0x9c7d45,emissiveIntensity:.23,roughness:.26,metalness:.15}),count);
+  const dummy=new THREE.Object3D();let n=0;
+  for(let i=0;i<samples.length;i+=2){
+    const s=samples[i],bend=bendAt(samples,i);if(Math.abs(bend)<.16&&i%4)continue;
+    for(const side of [-1,1]){
+      const p=s.point.clone().addScaledVector(s.normal,side*(roadHalf+.61));
+      dummy.position.copy(p).y+=.80;dummy.rotation.set(0,0,0);dummy.updateMatrix();posts.setMatrixAt(n,dummy.matrix);
+      // Two-way roadside reflectors face approaching traffic at a small
+      // angle towards the appropriate lane, not horizontally into the sky.
+      const face=s.tangent.clone().multiplyScalar(-1).addScaledVector(s.normal,-side*.22).normalize();
+      dummy.position.copy(p).y+=.91;dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),face);dummy.updateMatrix();housings.setMatrixAt(n,dummy.matrix);
+      dummy.position.addScaledVector(face,.028);dummy.updateMatrix();lenses.setMatrixAt(n,dummy.matrix);
+      lenses.setColorAt(n++,new THREE.Color(side>0?0xffbd66:0xf2eee3));
     }
   }
-  posts.count = lenses.count = n;
-  scene.add(posts,lenses);
+  posts.count=housings.count=lenses.count=n;posts.name="Reflector rail mounting stems";housings.name="Delineator housings";lenses.name="Amber and white retroreflective lenses";
+  for (const mesh of [posts, housings, lenses]) mesh.userData.roadsideRange = Infinity;
+  scene.add(posts,housings,lenses);
 }
-
-
 
 function makeNearest(samples) {
   return function nearest(x, z, y = 0) {
@@ -663,8 +777,8 @@ function makeDrive(samples, roadHalf) {
 }
 
 function addNightLights(scene, samples) {
-  scene.add(new THREE.HemisphereLight(0xb7ccec, 0x322c34, .78));
-  const moon = new THREE.DirectionalLight(0xcde3ff, 0.76);
+  scene.add(new THREE.HemisphereLight(0xb0c3dd, 0x302a2b, .57));
+  const moon = new THREE.DirectionalLight(0xc3d7ee, 0.47);
   moon.position.set(-26, 85, 15);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
@@ -681,6 +795,7 @@ function addNightLights(scene, samples) {
   moon.target.position.set((bounds.minX + bounds.maxX) * 0.5, 0, (bounds.minZ + bounds.maxZ) * 0.5);
   scene.add(moon);
   scene.add(moon.target);
+  return moon;
 }
 
 // The two opposing uphill hairpins share the full pass's road and colliders.
@@ -711,25 +826,32 @@ export function createTougeWorld(scene) {
   scene.background = new THREE.Color(0x05070d);
   scene.fog = new THREE.Fog(0x0c121a, 88, 350);
 
-  addNightLights(scene, samples);
+  const moon = addNightLights(scene, samples);
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(420, 420),
     new THREE.MeshStandardMaterial({ color: 0x121810, roughness: 0.96, metalness: 0.04 }),
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(-50, -8.5, -96);
+  ground.position.set(-50, -34, -96);
   ground.receiveShadow = true;
   scene.add(ground);
 
-  addHillside(scene, samples, roadHalf);
+  const terrain=terrainModel(samples, roadHalf);
+  terrain.visualExclusions=roadsideSiteFootprints(samples,roadHalf);
+  addHillside(scene, samples, roadHalf, terrain);
   addRoadMesh(scene, samples, roadHalf, asphalt);
-  addShoulders(scene, samples, roadHalf);
+  addRoadSurfaceMarkings(scene,samples,roadHalf);
+  addShoulders(scene, samples, roadHalf,terrain);
+  addRoadDrainage(scene, samples, roadHalf);
   addGuardrails(scene, samples, roadHalf);
-  addTrees(scene, samples, roadHalf);
+  addTrees(scene, samples, roadHalf, terrain);
+  addForestFloor(scene,samples,roadHalf,terrain);
+  addSceneryRoadside(scene, samples, roadHalf, terrain);
   passGate(scene,samples[29],roadHalf);
-  addRoadsideLamps(scene, samples, roadHalf);
+  const lamps = addRoadsideLamps(scene, samples, roadHalf);
   addRoadsideReflectors(scene, samples, roadHalf);
+  preparePassVisibility(scene, moon, lamps);
   addCurveBoards(scene,samples,roadHalf);
 
   const view = findSpawnSample(samples).tangent;

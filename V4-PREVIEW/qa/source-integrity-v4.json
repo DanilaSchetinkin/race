@@ -1,0 +1,138 @@
+{
+  "byte_identical": {
+    "src/physics.js": {
+      "same": true,
+      "sha256": "1f9b74a277c969d93f1b7ec22609d30f187585edb7c42871ec81f36460b8780d"
+    },
+    "src/controls.js": {
+      "same": true,
+      "sha256": "aca3531d633c5fe3920aa6c820f2b5778f1a2454d60f2084b5c4a816e29a1662"
+    },
+    "src/chassis.js": {
+      "same": true,
+      "sha256": "1b2cd8d536540de8296f64a17cbbe6b864cdc827ddb3aaa2244e4eca46446c17"
+    },
+    "src/drivetrain.js": {
+      "same": true,
+      "sha256": "792eaf6392270f4ea75a5ebb305e274fcae1ae2183ff65715a6aceda70f85301"
+    },
+    "src/contact.js": {
+      "same": true,
+      "sha256": "3c7e8cfb99918a90b223ee41071332e30b7b8467d2e386c9f855e4770eba41be"
+    },
+    "src/chase.js": {
+      "same": true,
+      "sha256": "86595464d7e51c60e7b9da3a26f2acddf688dc23c100c68b81e8bc772e62e1fc"
+    },
+    "src/driverView.js": {
+      "same": true,
+      "sha256": "93c47890446594ab95751342d7d35a294f3425b62eb19bf7f69f326715ac37c9"
+    },
+    "src/cars.js": {
+      "same": true,
+      "sha256": "14c90469bd3998b1fe803c131915cf1818b43ae380375071fcd35fe9301ae1b2"
+    },
+    "src/powertrains.js": {
+      "same": true,
+      "sha256": "fd91e0553922026ac6837df37a18ca72f69f35f8ad445ff7721c7262a256fb70"
+    },
+    "src/events.js": {
+      "same": true,
+      "sha256": "89325b24dbb5a41ec09139a24ee7e50164aef72d56f5ebbbcc1a4552280be2b3"
+    },
+    "src/scoring.js": {
+      "same": true,
+      "sha256": "1b60bd0f3b36ba4be63dd33d4fa7c5e5855d568579a88405ce9073a736d3a729"
+    },
+    "src/scoreTotals.js": {
+      "same": true,
+      "sha256": "0862e98fe15587f65981a43465045a1af5ca546051b6e727a6fc442332c2ddcb"
+    },
+    "src/net.js": {
+      "same": true,
+      "sha256": "f887ae8dd30bbbaba1b3dcf70738796c0640c93d7f81656becf534e61cb9ed9d"
+    },
+    "src/lanNet.js": {
+      "same": true,
+      "sha256": "df53c52cc8eded7b781bedb244bb4c837361defc2e49b70e1d298b71122d222d"
+    },
+    "src/lanServer.js": {
+      "same": true,
+      "sha256": "df3bf95dbf32d700c7280ab3e82f3c69bfafc0fad16498b3abf1f52f4d788007"
+    },
+    "src/remotes.js": {
+      "same": true,
+      "sha256": "698cb2fd84cad123017ecafff7957a21d0fb70e5bdba7e8532cba94ffdb1e586"
+    },
+    "src/setup.js": {
+      "same": true,
+      "sha256": "ec1dc6d4928ddc16e4b162afc23d91130eaeab386dd220560d7dcbe7cf776ccd"
+    },
+    "package-lock.json": {
+      "same": true,
+      "sha256": "3d28cdfebc2eb4e829a86687529acc2e6e3414bf342bb2d678ece03d1c603021"
+    },
+    "package.json": {
+      "same": true,
+      "sha256": "8427e4bc6a0396d5bf6d65405b7e9bcf72bb2f0c47feaebdfdeb2414e5886a55"
+    }
+  },
+  "route_functions_identical_after_normalizing_newlines": {
+    "src/touge.js:buildControlPoints": {
+      "same": true,
+      "sha256": "f45f935977bff12009e889733438e1992b4c9df07443d2619010c660747fed59"
+    },
+    "src/touge.js:sampleTougeCurve": {
+      "same": true,
+      "sha256": "8d0022263f4d859bf2e3d09d29a98bc7a533cc6e2f80bd91a3a5fac472495273"
+    },
+    "src/touge.js:findSpawnSample": {
+      "same": true,
+      "sha256": "42960d458dc9b913483479636bfc8262255e344c915d5fa42603de8d7537c24a"
+    },
+    "src/touge.js:makeNearest": {
+      "same": true,
+      "sha256": "00d22fd6ef87afba3e27bbe8b96c0b2ebdb51bf3442a5ef3c91d283411e643e7"
+    },
+    "src/touge.js:makeDrive": {
+      "same": true,
+      "sha256": "1e171ce64fe638fc4bf4f80d87788a2a729720583ae9e8d4cda46b2163e57320"
+    },
+    "src/touge.js:hairpinCourse": {
+      "same": true,
+      "sha256": "a0db108a2f2eeeb3a9ea4aaf1c62078ec9b94338b390671e4079b005b0bf15f3"
+    },
+    "src/wangan.js:buildControlPoints": {
+      "same": true,
+      "sha256": "b886f458b54cd15c04b922b8fe2d75b06f2acd44c9d1cfa4ca4fe7c2e5931d70"
+    },
+    "src/wangan.js:sampleWanganCurve": {
+      "same": true,
+      "sha256": "1b92ae7610a2da7456f87c9a338670b28bd090ba59e9ffd3bbec31d83035afd3"
+    },
+    "src/wangan.js:findSpawnSample": {
+      "same": true,
+      "sha256": "94b29a8683e39eaaafdb25318414525fab75eeb873eb2bbd26e83c56927f7c04"
+    },
+    "src/wangan.js:makeNearest": {
+      "same": true,
+      "sha256": "d52a4bb4f07fdc92d92c0b2c88149998b73ebb0016e67218d624ea0c777feaf2"
+    },
+    "src/wangan.js:makeDrive": {
+      "same": true,
+      "sha256": "1e171ce64fe638fc4bf4f80d87788a2a729720583ae9e8d4cda46b2163e57320"
+    },
+    "src/world.js:nearRoad": {
+      "same": true,
+      "sha256": "02def2831d2ebd66bfc813e6f1d57e0c6d8dc09cc50ce52b942e8e25dee610f2"
+    },
+    "src/world.js:makeNearest": {
+      "same": true,
+      "sha256": "00d22fd6ef87afba3e27bbe8b96c0b2ebdb51bf3442a5ef3c91d283411e643e7"
+    },
+    "src/world.js:makeDrive": {
+      "same": true,
+      "sha256": "edd6665a13c5ec4a097659350260b36f0ea72cd194a7751ca48f1675d8414c7f"
+    }
+  }
+}

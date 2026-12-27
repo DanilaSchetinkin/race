@@ -1,0 +1,14 @@
+; Godot 4 project: visual migration experiment only, not the original game.
+config_version=5
+[application]
+config/name="Drift King · V6 Engine Lab"
+run/main_scene="res://preview.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.025,0.038,0.068,1)

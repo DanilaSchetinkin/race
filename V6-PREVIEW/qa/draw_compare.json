@@ -1,0 +1,18 @@
+{
+  "method": "actual WebGL2 draw calls including shadows and fullscreen passes, same 1024x576 S15 rainy High spawn, manual fixed frame. Software renderer; not FPS.",
+  "baseline": {
+    "calls": 630,
+    "triangles": 1859786,
+    "instances": 22302
+  },
+  "optimized": {
+    "calls": 642,
+    "triangles": 1795979,
+    "instances": 21358
+  },
+  "percent_change": {
+    "calls": 1.904761904761898,
+    "triangles": -3.430878606463328,
+    "instances": -4.232804232804233
+  }
+}

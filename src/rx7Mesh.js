@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { loadModel } from "./loadModel.js";
 import { createWheelRig } from "./wheelRig.js";
 import { addCarLights } from "./carLights.js";
+import { paintSurface, carbonSurface, tireSurface, ensureExteriorUV } from "./exteriorDetail.js";
 
 const MODEL_PATH = `${import.meta.env.BASE_URL}models/rx7/`;
 const WHEELBASE_UNITS = 305.3;
@@ -133,7 +134,9 @@ function standardFromSource(source) {
     if (r + g + b < 0.08) params.color.setRGB(1, 1, 1);
   }
 
-  const material = new THREE.MeshStandardMaterial(params);
+  let material = new THREE.MeshStandardMaterial(params);
+  if(kind==="paint") material=paintSurface(material,false,"rx7");
+  if(kind==="carbon") carbonSurface(material);
   forceTextureColorSpace(material);
   material.needsUpdate = true;
   return material;
@@ -160,6 +163,7 @@ function prepareMaterials(root) {
       node.material = node.material.map((material) => convertMaterial(material, cache));
     } else {
       node.material = convertMaterial(node.material, cache);
+      if(node.material.bumpMap)ensureExteriorUV(node);
     }
   });
 }
@@ -222,7 +226,7 @@ async function buildTemplate() {
 }
 
 function addRx7Lights(group) {
-  const tails = addCarLights(group, { length: 4.42, width: 1.98, glow: 0xffb347, headY: 0.58, tailY: 0.76 }, true);
+  const tails = addCarLights(group, { id: "rx7", length: 4.42, width: 1.98, glow: 0xffb347, headY: 0.58, tailY: 0.76 }, true);
   group.traverse(o=>{
     if(!o.isMesh)return;
     const name=o.material.name;

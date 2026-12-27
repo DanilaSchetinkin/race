@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { applyRendererQuality, applySceneQuality } from "./renderSettings.js";
+import { applyRendererQuality, applySceneQuality, resolveInitialQuality } from "./renderSettings.js";
 const el = id => document.getElementById(id);
 const read = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem("dk." + key)) ?? fallback; } catch { return fallback; }
@@ -33,7 +33,8 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
   }
   for (const id of ["quality","volume","ghost","map-toggle"]) {
     const field = el(id), key = field.type === "checkbox" ? "checked" : "value";
-    if (settings[id] !== undefined) field[key] = settings[id];
+    if (id==="quality") field[key]=resolveInitialQuality(settings[id]);
+    else if (settings[id] !== undefined) field[key] = settings[id];
     field.onchange = () => {
       settings[id] = field[key];
       save("options", settings);

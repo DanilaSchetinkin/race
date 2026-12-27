@@ -1,0 +1,2 @@
+# Parking V4 original assets
+Concrete albedo, normal (OpenGL) and roughness textures were generated procedurally for this project from periodic noise, aggregate pores and fine finishing marks by `tools/parkingConcreteV4.py`. No source photographs or third-party assets are used. The Tokyo-inspired city façade textures, room interiors, surrounding buildings, communications lattice and street vehicle meshes are original procedural geometry/artwork in `src/parkingCity.js`. They depict a fictional district, not a reconstruction of a specific location or a licensed city model.

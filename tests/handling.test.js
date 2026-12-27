@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CARS } from "../src/cars.js";
+import { ACTIVE_CARS as CARS } from "../src/activeFleet.js";
 import { createVehicleState, stepVehicle } from "../src/physics.js";
 import { carContact, columnContact } from "../src/contact.js";
 import { stock, shift } from "../src/drivetrain.js";
@@ -41,13 +41,16 @@ test("clutch kick takes time, cannot be held for repeat kicks or add straight sp
   assert.ok(withKick.slip > without.slip);
 });
 
-test("sequential and single turbo build pressure differently", () => {
-  const rx = make("rx7"), guren = make("guren");
+test("active RX-7 second turbo and S15 single turbo respond differently", () => {
+  const rx = make("rx7"), s15 = make("s15");
   assert.ok(boostTarget(rx.spec.drive, 4600, 1) < boostTarget(rx.spec.drive, 6700, 1));
-  assert.ok(run(rx, 100).boost > run(guren, 100).boost);
+  assert.equal(boostTarget(s15.spec.drive, 5200, 1), boostTarget(s15.spec.drive, 6700, 1));
+  for(const s of [rx,s15]){
+    const high=run(s, 200).boost;
+    assert.ok(high>0);
+    assert.ok(run(s,40,{throttle:0}).boost<high);
+  }
   assert.equal(run(make("kaze"), 140).boost, 0);
-  const peak = run(guren, 200).boost;
-  assert.ok(run(guren, 40, { throttle: 0 }).boost < peak);
 });
 
 test("KAZE blips on downshift, AOYAMA couples through engine braking", () => {
@@ -62,24 +65,6 @@ test("KAZE blips on downshift, AOYAMA couples through engine braking", () => {
   }
 });
 
-test("AWD engages in a slide, disengages on handbrake and pulls out earlier", () => {
-  const angles = {};
-  for (const id of ["kurogane", "kaze", "guren"]) {
-    const s = run(make(id), 168);
-    run(s, 30, { handbrake: true, steer: 1 });
-    assert.equal(s.frontShare, 0);
-    run(s, 78);
-    assert.equal(s.frontShare > 0, id === "kurogane");
-    angles[id] = s.slip;
-  }
-  assert.ok(angles.kurogane < angles.kaze && angles.kaze < angles.guren);
-});
-
-test("SORYU has a pronounced transient on lift-off", () => {
-  const lift = id => run(run(make(id), 120), 12, { throttle: 0, steer: 1 }).lift;
-  assert.ok(lift("soryu") > 3 * lift("aoyama"));
-});
-
 test("grade changes speed and pitch without rolling a parked car", () => {
   const coast = (gradeZ, speed = 15) => run({ ...make("kaze"), vz: speed }, 60,
     { throttle: 0 }, { constrain: () => ({ gradeZ }) });
@@ -92,7 +77,7 @@ test("bumper contacts a column before the car centre and side contact preserves 
   const s = { ...make("kaze"), vz: 20 };
   assert.equal(columnContact(s, { x: 0, z: 2.2, half: 0.4 }), 20);
   assert.ok(s.vz < 0);
-  const other = { ...make("kurogane"), x: 1.65, speed: 20 };
+  const other = { ...make("aoyama"), x: 1.65, speed: 20 };
   const us = { ...make("kaze"), vz: 20 };
   assert.equal(carContact(us, other), 0);
   assert.ok(us.x < 0 && us.vz === 20);

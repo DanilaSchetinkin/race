@@ -1,0 +1,85 @@
+{
+  "baseline": {
+    "world": {
+      "samples": 820,
+      "roadHalf": 7.8,
+      "columns": 14,
+      "spawn": {
+        "x": -43.96388875707918,
+        "y": 0,
+        "z": -34.018227939343134,
+        "yaw": 1.575751390073934
+      },
+      "markers": 71,
+      "sha256": "c0d2b39662dd4198a0b4b0a3bdb0f4e3709a1f57b46e5557d96975c032dc971d"
+    },
+    "touge": {
+      "samples": 320,
+      "roadHalf": 6.2,
+      "columns": 0,
+      "spawn": {
+        "x": -18.59084776532833,
+        "y": 0.6320388155527447,
+        "z": -50,
+        "yaw": 1.5707963267948966
+      },
+      "markers": 8,
+      "sha256": "4d389bbdf0a548fcbfeb175b3a3f0fe5a4cb076a1c9d37e0274a512a76846d36"
+    },
+    "wangan": {
+      "samples": 400,
+      "roadHalf": 8.5,
+      "columns": 0,
+      "spawn": {
+        "x": 0,
+        "y": 0,
+        "z": -80,
+        "yaw": -0.3760121956909294
+      },
+      "markers": 9,
+      "sha256": "a2238a1c9796722deb850c4902a7ad27f7ac71c23a68bc839fee874613b7450f"
+    }
+  },
+  "current": {
+    "world": {
+      "samples": 820,
+      "roadHalf": 7.8,
+      "columns": 14,
+      "spawn": {
+        "x": -43.96388875707918,
+        "y": 0,
+        "z": -34.018227939343134,
+        "yaw": 1.575751390073934
+      },
+      "markers": 71,
+      "sha256": "c0d2b39662dd4198a0b4b0a3bdb0f4e3709a1f57b46e5557d96975c032dc971d"
+    },
+    "touge": {
+      "samples": 320,
+      "roadHalf": 6.2,
+      "columns": 0,
+      "spawn": {
+        "x": -18.59084776532833,
+        "y": 0.6320388155527447,
+        "z": -50,
+        "yaw": 1.5707963267948966
+      },
+      "markers": 8,
+      "sha256": "4d389bbdf0a548fcbfeb175b3a3f0fe5a4cb076a1c9d37e0274a512a76846d36"
+    },
+    "wangan": {
+      "samples": 400,
+      "roadHalf": 8.5,
+      "columns": 0,
+      "spawn": {
+        "x": 0,
+        "y": 0,
+        "z": -80,
+        "yaw": -0.3760121956909294
+      },
+      "markers": 9,
+      "sha256": "a2238a1c9796722deb850c4902a7ad27f7ac71c23a68bc839fee874613b7450f"
+    }
+  },
+  "exact": true
+}

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test ./tests/audio.test.js ./tests/chase.test.js ./tests/chassis.test.js ./tests/driving.test.js ./tests/handling.test.js ./tests/laps.test.js ./tests/models.test.js ./tests/net.test.js ./tests/physics.test.js ./tests/scoring.test.js"
+    "test": "node --test ./tests/audio.test.js ./tests/chase.test.js ./tests/chassis.test.js ./tests/driving.test.js ./tests/handling.test.js ./tests/laps.test.js ./tests/models.test.js ./tests/net.test.js ./tests/physics.test.js ./tests/scoring.test.js ./tests/fx.test.js ./tests/weatherVisual.test.js ./tests/sideMirrors.test.js ./tests/performanceV6.test.js ./tests/exterior-materials.test.js ./tests/urbanMotion.test.js ./tests/mobileTouch.test.js ./tests/mobileRender.test.js"
   },
   "devDependencies": {
     "vite": "^8.4.3"

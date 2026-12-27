@@ -41,10 +41,10 @@ test("column clearance varies continuously on a lateral pass",()=>{
   assert.equal(prev,8);
 });
 
-import { CARS } from "../src/cars.js";
+import { ACTIVE_CARS as CARS } from "../src/activeFleet.js";
 import { createVehicleState, stepVehicle } from "../src/physics.js";
 
-test("linked drifts damp sudden direction changes in all six cars", () => {
+test("linked drifts damp sudden direction changes in all four active cars", () => {
   const track = { constrain: () => ({ crashed: false, onRoad: true }) };
   for (const spec of CARS) {
     const s = createVehicleState(spec,{x:0,z:0,yaw:0});

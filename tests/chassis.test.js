@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Scene } from "three";
-import { CARS } from "../src/cars.js";
+import { ACTIVE_CARS as CARS } from "../src/activeFleet.js";
 import { createVehicleState, stepVehicle, bounce } from "../src/physics.js";
 import { createChain } from "../src/scoring.js";
 import { createFx } from "../src/fx.js";

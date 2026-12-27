@@ -4,6 +4,9 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createWheelRig } from "./wheelRig.js";
 import { fitWheels, lacquer } from "./finishes.js";
 import { addCarLights as addSharedCarLights } from "./carLights.js";
+import { paintSurface, fitRearRegistration, ensureExteriorUV, softenPaintNormals } from "./exteriorDetail.js";
+import { coatVehiclePanel, exteriorGlazing, reliefLens, addAoyamaIntakes, fitWindowGaskets } from "./exteriorV3.js";
+const exteriorSpec={id:"aoyama",length:4.58,width:2.1,height:1.29};
 
 const MODEL_PATH = `${import.meta.env.BASE_URL}models/aoyama/`;
 const TARGET_LENGTH = 4.58;
@@ -21,7 +24,11 @@ const paintCache = new Map();
 function paintKind(name) {
   const key = String(name || "").toLowerCase();
   if (/^mesh(738|739|740|741)_|^mesh_3[6-9]$|^(left|right)_light$/.test(key)) return "rear-light";
-  if (/^light_part|^mesh_2[56]$/.test(key)) return "body";
+  if (/^light_part|^mesh_2[56]$/.test(key)) return "dark-trim";
+  if (/^seats(?:_|$)|^sw(?:_|$)/.test(key)) return "cabin";
+  if (/^exhaust(?:_|$)/.test(key)) return "exhaust";
+  if (/^logo|^[rgt](?:_front)?$/.test(key)) return "machined";
+  if (/^bumper_frame|^left_mesh|^right_mesh|^inner_part/.test(key)) return "dark-trim";
   if (/^brake(_[0-9])?$/.test(key)) return "caliper";
   if (/^disc|^brake_disc|^inner_part/.test(key)) return "alloy";
   if (key.startsWith("window")) return "glass";
@@ -36,7 +43,13 @@ function paintFor(name) {
   const kind = paintKind(name);
   if (paintCache.has(kind)) return paintCache.get(kind);
   let material;
-  if (kind==="alloy" || kind==="caliper") {
+  if(kind==="dark-trim" || kind==="cabin") {
+    material=new THREE.MeshStandardMaterial({color:kind==="cabin"?0x202327:0x15191e,metalness:.03,roughness:kind==="cabin"?.91:.68});
+  } else if (kind==="exhaust") {
+    material=new THREE.MeshStandardMaterial({color:0x797875,metalness:.87,roughness:.36});
+  } else if (kind==="machined") {
+    material=new THREE.MeshStandardMaterial({color:0xb1b5b7,metalness:.91,roughness:.25});
+  } else if (kind==="alloy" || kind==="caliper") {
     material = new THREE.MeshStandardMaterial({color:kind==="alloy"?0x888f9a:0xbf1824, metalness:.7,roughness:.29});
   } else if (kind === "glass") {
     material = new THREE.MeshStandardMaterial({
@@ -44,7 +57,7 @@ function paintFor(name) {
       metalness: 0.08,
       roughness: 0.1,
       transparent: true,
-      opacity: .91,
+      opacity: .42,
       depthWrite: false,
     });
   } else if (kind === "rear-light" || kind === "front-light") {
@@ -72,7 +85,7 @@ function paintFor(name) {
     });
   }
   if(kind==="glass") material=lacquer(material,true);
-  if(kind==="body") material.clearcoat=.95;
+  if(kind==="body") material=paintSurface(material,false,"aoyama");
   material.name = kind;
   paintCache.set(kind, material);
   return material;
@@ -87,6 +100,7 @@ function prepareModel(root) {
     node.castShadow = true;
     node.receiveShadow = true;
     node.material = paintFor(node.name);
+    if(node.material.name==="body"){softenPaintNormals(node);ensureExteriorUV(node);}
   });
 }
 
@@ -123,7 +137,7 @@ function mergeStaticMeshes(root) {
   const meshes = [];
   root.traverse((node) => {
     if (!node.isMesh) return;
-    if (node.parent?.name?.startsWith("wheel_")) return;
+    if (node.parent?.name?.startsWith("wheel_") || /^Exhaust(?:_|$)/.test(node.name)) return;
     meshes.push(node);
   });
 
@@ -184,8 +198,16 @@ async function buildTemplate() {
 }
 
 function addAoyamaLights(group) {
-  const tails = addSharedCarLights(group, { length: 4.58, width: 2.1, glow: 0x9ecbff, headY: 0.56, tailY: 0.62 }, true);
-  group.traverse(o=>{if(o.material?.name==="rear-light"){o.material=o.material.clone();tails.push(o.material)}});
+  const tails = addSharedCarLights(group, { id: "aoyama", length: 4.58, width: 2.1, glow: 0x9ecbff, headY: 0.56, tailY: 0.62 }, true);
+  group.updateMatrixWorld(true);
+  const glass=[];
+  group.traverse(o=>{if(!o.isMesh)return;
+    if(o.material?.name==="rear-light")tails.push(reliefLens(o,group,exteriorSpec,"rear"));
+    if(o.material?.name==="front-light")reliefLens(o,group,exteriorSpec,"front");
+    if(o.material?.name==="body")coatVehiclePanel(o,group,exteriorSpec);
+    if(o.material?.name==="glass"){exteriorGlazing(o,.43);glass.push(o); }
+  });
+  fitWindowGaskets(group,glass,"aoyama");
   group.userData.tails = tails;
 
 }
@@ -225,5 +247,27 @@ export async function loadAoyamaMesh() {
     .map((set) => mountWheelRig(group, visual, set.pivot, set.steer))
     .filter(Boolean);
   fitWheels(wheels,"aoyama");
+  addAoyamaIntakes(group);
+  fitRearRegistration(group,"aoyama");
+  addExhaustMouth(group,visual);
   return { group, wheels, tails: group.userData.tails };
+}
+
+
+// The donor's exhaust cap was effectively a shiny solid disc. Measure the
+// true rear tip from the preserved mesh and fit a soot-black optical opening
+// inside its circumference; retain the muffler and the rest of the pipe.
+function addExhaustMouth(group,visual){
+  const pipe=visual.getObjectByName("Exhaust");if(!pipe?.isMesh)return;
+  group.updateMatrixWorld(true);
+  const a=pipe.geometry.attributes.position,pts=[],p=new THREE.Vector3();
+  const inv=new THREE.Matrix4().copy(group.matrixWorld).invert().multiply(pipe.matrixWorld);
+  for(let i=0;i<a.count;i++)pts.push(p.clone().fromBufferAttribute(a,i).applyMatrix4(inv));
+  const tail=Math.min(...pts.map(v=>v.z));
+  const b=new THREE.Box3().setFromPoints(pts.filter(v=>v.z<tail+.026));
+  const size=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3());
+  const rx=size.x*.40,ry=size.y*.40;if(rx<.025||rx>.1||ry<.025||ry>.1)return;
+  const inner=new THREE.Mesh(new THREE.CircleGeometry(1,32),new THREE.MeshStandardMaterial({color:0x101010,roughness:.91,metalness:.04,side:THREE.DoubleSide}));
+  inner.scale.set(rx,ry,1);inner.position.set(c.x,c.y,tail-.001);
+  inner.rotation.y=Math.PI;inner.name="Fitted dark exhaust bore";group.add(inner);
 }

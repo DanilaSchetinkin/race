@@ -1,0 +1,3 @@
+# Vehicle exterior sources — V4
+
+No additional external vehicle assets, commercial-game materials, decals, screenshots or textures were acquired or copied. Active models reuse the existing user-project GLBs and existing credits (AOYAMA, RX7, KAZE, S15 Moon and Night). New paint and wetness shaders, lens light-guide masks, automotive low-beam projection masks, rubber/brake responses and the sculpted forged-spoke geometry are procedurally authored inside the project. Original material maps/liveries, scale, wheel pivots, collision geometry, control and driving code remain unchanged by the exterior work. The baseline comparisons use actual retained V3 WebGL studio frames, not generated reference images.

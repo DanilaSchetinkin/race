@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CARS } from "../src/cars.js";
+import { ACTIVE_CARS as CARS } from "../src/activeFleet.js";
 import { stock, shift, tandemQuality } from "../src/drivetrain.js";
 import { createVehicleState, stepVehicle } from "../src/physics.js";
 
@@ -12,7 +12,7 @@ function run(car, seconds, extra = {}) {
   return car;
 }
 
-test("all six cars can use sixth and automatically return to first", () => {
+test("all four active cars can use sixth and automatically return to first", () => {
   for (const spec of CARS) {
     const s = run(make(spec), 16);
     assert.equal(s.gear, 6, spec.name);
@@ -82,7 +82,7 @@ test("automatic holds second through a handbrake entry and a transition", () => 
   }
 });
 
-test("redline fuel cut has a release threshold on every car", () => {
+test("redline fuel cut has a release threshold on every active car", () => {
   const tune = { ...stock, manual: true };
   for (const spec of CARS) {
     const s = run(make(spec), 4, { tune });

@@ -1,0 +1,223 @@
+{
+  "results": {
+    "fallback": {
+      "webgl2": true,
+      "hdr": false,
+      "size": [
+        844,
+        390
+      ],
+      "race": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 27.973486252280974,
+            "wear": 0,
+            "travel": -0.0033978927392978166,
+            "velocity": -0.0013296383629340406,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.0200079471183123,
+            "grip": 0.9999783646792092,
+            "radius": 0.319
+          },
+          {
+            "temp": 27.973486252280974,
+            "wear": 0,
+            "travel": -5.4128350435482235e-05,
+            "velocity": -2.118110746374762e-05,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.0200001265974057,
+            "grip": 0.9999785601880408,
+            "radius": 0.319
+          },
+          {
+            "temp": 27.973486252280974,
+            "wear": 0,
+            "travel": -0.0033616466345967803,
+            "velocity": -0.0013154548041771582,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.9800078623445704,
+            "grip": 0.9999783667985073,
+            "radius": 0.319
+          },
+          {
+            "temp": 27.973486252280974,
+            "wear": 0,
+            "travel": -0.00012402758338056727,
+            "velocity": -4.853356052636354e-05,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.9800002900803394,
+            "grip": 0.999978556101055,
+            "radius": 0.319
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": true,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": -43.96388875707918,
+        "y": 0,
+        "z": -34.018227939343134,
+        "yaw": 1.575751390073934,
+        "cam": [
+          -49.363822465054156,
+          2.05,
+          -33.99147070713015
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "kaze",
+        "map": "parking",
+        "mode": "once",
+        "kind": "parking",
+        "cameraMode": 0,
+        "touch": "touch",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      },
+      "glError": 0,
+      "timeout": "undefined",
+      "webkitAudio": "function"
+    },
+    "restore": {
+      "race": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0.7043394539860444,
+        "gear": 1,
+        "rpm": 2388.423519099674,
+        "wet": false,
+        "roll": -9.403143134120564e-22,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 28.020159350287184,
+            "wear": 1.4843998650241801e-05,
+            "travel": -0.003444324653681728,
+            "velocity": -6.256990694228794e-06,
+            "omega": 11.378882199936994,
+            "slip": -0.31381925682844125,
+            "load": 1.0200091266787448,
+            "grip": 1.0000110238378308,
+            "radius": 0.319
+          },
+          {
+            "temp": 28.02015973097366,
+            "wear": 1.4844072738143735e-05,
+            "travel": -4.721028227489492e-05,
+            "velocity": 6.552407848199981e-05,
+            "omega": 11.378882199936994,
+            "slip": -0.31381925682844125,
+            "load": 1.0199766877894814,
+            "grip": 1.0000106694781432,
+            "radius": 0.319
+          },
+          {
+            "temp": 28.01714091757503,
+            "wear": 1.4261877574103645e-05,
+            "travel": -0.003407739555394456,
+            "velocity": -7.529730620214163e-06,
+            "omega": 11.378882199936994,
+            "slip": -0.31381925682844125,
+            "load": 0.9800095081290826,
+            "grip": 1.0000087718032646,
+            "radius": 0.319
+          },
+          {
+            "temp": 28.017141236143438,
+            "wear": 1.4261939672689983e-05,
+            "travel": -0.00011798788167021586,
+            "velocity": 6.605351512280928e-05,
+            "omega": 11.378882199936994,
+            "slip": -0.31381925682844125,
+            "load": 0.979976640277463,
+            "grip": 1.0000084257467592,
+            "radius": 0.319
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": true,
+        "finished": false,
+        "speed": 3.9996186034296755,
+        "slip": 8.67444448072764e-19,
+        "x": -43.297720207147265,
+        "y": 0,
+        "z": -34.02152887367814,
+        "yaw": 1.575751390073934,
+        "cam": [
+          -48.709004776263534,
+          2.05,
+          -33.994715396769614
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0.0012195121951219512,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "kaze",
+        "map": "parking",
+        "mode": "once",
+        "kind": "parking",
+        "cameraMode": 0,
+        "touch": "touch",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      },
+      "glError": 0,
+      "active": 0
+    }
+  },
+  "errors": [],
+  "console": [
+    "warning THREE.WebGLRenderer: EXT_color_buffer_float extension not supported."
+  ]
+}

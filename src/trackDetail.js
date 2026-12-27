@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { randomStream } from "./random.js";
+import { rampHolesForFloor } from "./driftZone.js";
 
 function batch(scene, material, parts) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, parts.length);
@@ -16,31 +17,64 @@ function batch(scene, material, parts) {
 }
 
 function lightStrip(color) {
-  return new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.55,roughness:.36});
+  return new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.78,roughness:.36});
 }
 
-// Floor colours double as navigation cues on the two ramps.
+// Two enclosed concrete decks use realistic suspended LED batten
+// housings; the rooftop uses poles built against the parapet. Light pools
+// originate directly under a subset of the actual fixtures.
 export function garageLights(scene, columns, floors, height, width, depth) {
-  const hardware=[];
-  const bands=[0x54d9fa,0xff983f,0x82e0a9];
-  for(let i=0;i<floors;i++){
-    const y=i*height;
-    const lamps=[];
-    for(const {x,z,half} of columns) {
-      const w=2*half;
-      lamps.push([x,y+1.24,z,w+.02,.11,w+.02]);
-      hardware.push([x,y+.22,z,w+.075,.44,w+.075]);
-    }
-    for (const sign of [-1,1]) {
-      for(let x=-width/2+5;x<width/2-2;x+=10){
-        const z=sign*(depth/2-.28);
-        hardware.push([x,y+height-.46,z,8.9,.18,.18]);
-        lamps.push([x,y+height-.5,z-sign*.10,8.65,.065,.05]);
+  const hardware=[], lenses=[], warm=[], cables=[],reflectors=[];
+  const rand=randomStream(982);
+  const lampMaterial=new THREE.MeshStandardMaterial({color:0xe4eef5,emissive:0xd9edff,emissiveIntensity:1.04,roughness:.43});
+  const warmMaterial=new THREE.MeshStandardMaterial({color:0xffe9c5,emissive:0xffc48b,emissiveIntensity:.95,roughness:.45});
+  function light(x,y,z,watts,tint,far=27,secondary=false){
+    // Shielded, downward-facing luminaire. Omnidirectional point lights
+    // near the ceiling overexpose the concrete immediately above each lamp.
+    const l=new THREE.SpotLight(tint,watts,far,Math.PI*.39,.64,2);
+    l.position.set(x,y-.20,z);l.target.position.set(x,y-5.8,z);
+    l.name="shielded parking light";l.userData.nearOnly=secondary;scene.add(l,l.target);
+  }
+  for(let f=0;f<floors;f++){
+    const y=f*height;
+    if(f<floors-1){
+      const holes=rampHolesForFloor(f+1);
+      const clear=(x,z)=>!holes.some(h=>x+1.9>h.x0-.25&&x-1.9<h.x1+.25&&z+.4>h.z0-.25&&z-.4<h.z1+.25);
+      const fixtureY=y+height-.86;
+      const zs=f===0?[-36,-14,10,34]:[-34,-10,16,34];
+      for(const z of zs)for(let x=-78;x<=78;x+=12){
+        if(!clear(x,z)) continue;
+        hardware.push([x,fixtureY+.10,z,3.54,.18,.38]);
+        reflectors.push([x,fixtureY+.024,z-.155,3.38,.035,.075],[x,fixtureY+.024,z+.155,3.38,.035,.075]);
+        hardware.push([x-1.25,fixtureY+.32,z,.055,.48,.055],[x+1.25,fixtureY+.32,z,.055,.48,.055]);
+        cables.push([x,fixtureY+.35,z,.018,.34,.018]);
+        const amber=(x===-18&&z===(f===0?10:-10))||((x+78)%48===0&&Math.abs(z)>30);
+        const group=amber?warm:lenses;
+        // Two separate tubes behind frosted diffuser, metal endcaps.
+        for(const offset of [-.085,.085])group.push([x,fixtureY-.016,z+offset,3.27,.09,.11]);
+        hardware.push([x-1.70,fixtureY-.01,z,.12,.15,.37],[x+1.70,fixtureY-.01,z,.12,.15,.37]);
+      }
+      const mainZ=f===0?-36:34,secondZ=f===0?10:-10;
+      for(const [x,z,i] of [[-42,mainZ,0],[-6,mainZ,1],[42,mainZ,2],[-18,secondZ,3],[30,secondZ,4]]){
+        if(clear(x,z))light(x,fixtureY,z,67+rand()*15,i===3?0xffd7a4:0xd7e9ff,35,i===3||i===4);
+      }
+      // A warm/neutral pool at each approach, below its physical fixture.
+      const rampX=f===0?78:-78,rampZ=f===0?-14:16;
+      if(clear(rampX,rampZ))light(rampX,fixtureY,rampZ,79,0xffdbb0,29,true);
+      if(f===1&&clear(78,16))light(78,fixtureY,16,76,0xd7e9ff,30,true);
+    }else{
+      for(const side of [-1,1])for(const x of [-69,-30,10,50,78]){
+        const z=side*(depth/2-.25-2.7),lampY=y+4.82;
+        lenses.push([x,lampY,z,.28,.045,.73]);
+        if(x===-30||x===50)light(x,lampY,z,88,0xd3e7ff,38,side===1&&x===50);
       }
     }
-    batch(scene,lightStrip(bands[i]),lamps);
   }
-  batch(scene,new THREE.MeshStandardMaterial({color:0x303847,metalness:.64,roughness:.42}),hardware);
+  batch(scene,new THREE.MeshStandardMaterial({color:0x747b79,metalness:.45,roughness:.64}),hardware);
+  batch(scene,new THREE.MeshStandardMaterial({color:0x424846,roughness:.7}),cables);
+  batch(scene,new THREE.MeshStandardMaterial({color:0xbfc6bf,metalness:.28,roughness:.6}),reflectors);
+  batch(scene,lampMaterial,lenses);
+  batch(scene,warmMaterial,warm);
 }
 
 export function portStructures(scene,samples,half) {

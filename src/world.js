@@ -1,8 +1,10 @@
 import { addCones } from "./clipMarkers.js";
 import { markCircuit } from "./parkingLine.js";
-import { overhead } from "./landmarks.js";
-import { garageLights, roadFinish } from "./trackDetail.js";
-import { addNightSky } from "./night.js";
+import { garageLights } from "./trackDetail.js";
+import { parkingConcreteSets, addParkingArchitecture, addParkingBays } from "./parkingArchitecture.js";
+import { addParkingAuthenticity } from "./parkingAuthenticity.js";
+import { addParkingServiceDetail } from "./parkingServiceDetail.js";
+import { addParkingCity } from "./parkingCity.js";
 import { columnContact, reach } from "./contact.js";
 import { bounce } from "./physics.js";
 import * as THREE from "three";
@@ -29,59 +31,6 @@ import {
   sampleDriftCurve,
   sampleIsRamp,
 } from "./driftZone.js";
-import {
-  configureCanvasTexture,
-  makeAsphaltMaps,
-  makeCanvas,
-  makeConcreteMaps,
-  makeWallMaps,
-} from "./materials.js";
-import { addParkingScaleDetails } from "./distantScenery.js";
-
-function makeColumnMaps() {
-  const canvas = makeCanvas(512);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#6a717a";
-  ctx.fillRect(0, 0, 512, 512);
-  for (let x = 0; x < 512; x += 64) {
-    ctx.fillStyle = x % 128 === 0 ? "#737a84" : "#626972";
-    ctx.fillRect(x, 0, 60, 512);
-    ctx.fillStyle = "#3c434c";
-    ctx.fillRect(x + 60, 0, 4, 512);
-  }
-  ctx.fillStyle = "#c4a24a";
-  ctx.fillRect(0, 430, 512, 28);
-  ctx.fillStyle = "#2a2e34";
-  ctx.fillRect(0, 458, 512, 54);
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 1);
-}
-
-function makeCurbMaps() {
-  const canvas = makeCanvas(256);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#8a8176";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 1200; i += 1) {
-    const shade = 110 + Math.floor(Math.random() * 40);
-    ctx.fillStyle = `rgba(${shade},${shade - 4},${shade - 10},0.35)`;
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-  }
-  ctx.fillStyle = "rgba(40, 36, 32, 0.2)";
-  ctx.fillRect(0, 0, 256, 18);
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 2, 1);
-}
-
-function makeRailMaps() {
-  const canvas = makeCanvas(256);
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#8d97a6";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 3) {
-    ctx.fillStyle = y % 6 === 0 ? "rgba(255,255,255,0.08)" : "rgba(20,24,30,0.08)";
-    ctx.fillRect(0, y, 256, 1);
-  }
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), 1, 4);
-}
 
 function applyWorldUVs(geometry, metersPerTile = 6) {
   geometry.computeVertexNormals();
@@ -102,32 +51,6 @@ function applyWorldUVs(geometry, metersPerTile = 6) {
   uv.needsUpdate = true;
 }
 
-function makeSignTexture(label, sub = "") {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#12161e";
-  ctx.fillRect(0, 0, 256, 128);
-  ctx.strokeStyle = "#d8c27a";
-  ctx.lineWidth = 8;
-  ctx.strokeRect(6, 6, 244, 116);
-  ctx.fillStyle = "#f2efe4";
-  ctx.font = "bold 64px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, 128, sub ? 52 : 64);
-  if (sub) {
-    ctx.fillStyle = "#d8c27a";
-    ctx.font = "bold 22px sans-serif";
-    ctx.fillText(sub, 128, 96);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
 function nearRoad(x, z, samples, clearance) {
   const limit = clearance * clearance;
   for (let i = 0; i < samples.length; i += 2) {
@@ -139,9 +62,10 @@ function nearRoad(x, z, samples, clearance) {
   return false;
 }
 
-function addRoadMesh(scene, samples, asphaltMaps) {
+function addRoadMesh(scene, samples, sets) {
   const positions = [];
   const uvs = [];
+  const lane = [];
   const indices = [];
   let distance = 0;
 
@@ -151,7 +75,8 @@ function addRoadMesh(scene, samples, asphaltMaps) {
     const left = s.point.clone().addScaledVector(s.normal, ROAD_HALF);
     const right = s.point.clone().addScaledVector(s.normal, -ROAD_HALF);
     positions.push(left.x, s.point.y + 0.04, left.z, right.x, s.point.y + 0.04, right.z);
-    uvs.push(0, distance / 3.2, 1, distance / 3.2);
+    uvs.push(left.x/4,left.z/4,right.x/4,right.z/4);
+    lane.push(0,distance,1,distance);
     const next = (i + 1) % samples.length;
     const a = i * 2;
     const b = next * 2;
@@ -161,20 +86,12 @@ function addRoadMesh(scene, samples, asphaltMaps) {
   const roadGeo = new THREE.BufferGeometry();
   roadGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
   roadGeo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  roadGeo.setAttribute("parkingLane",new THREE.Float32BufferAttribute(lane,2));
   roadGeo.setIndex(indices);
   roadGeo.computeVertexNormals();
 
-  const road = new THREE.Mesh(
-    roadGeo,
-    new THREE.MeshStandardMaterial({
-      map: asphaltMaps.map,
-      roughnessMap: asphaltMaps.roughnessMap,
-      color: 0xc5ced8,
-      roughness: 0.58,
-      metalness: 0.06,
-    }),
-  );
-  roadFinish(road,true);
+  const road=new THREE.Mesh(roadGeo,sets.floor(0xcfd0c8,true));
+  road.name="parking concrete driving lane";
   road.receiveShadow = true;
   scene.add(road);
 }
@@ -187,91 +104,54 @@ function segmentOnRamp(sample, next) {
   );
 }
 
-function addCurbsAndBarriers(scene, samples) {
-  const curbMat = new THREE.MeshStandardMaterial({
-    map: makeCurbMaps(),
-    color: 0xd8d0c6,
-    roughness: 0.82,
-  });
-  const railMat = new THREE.MeshStandardMaterial({
-    map: makeRailMaps(),
-    color: 0xd5dde8,
-    metalness: 0.62,
-    roughness: 0.34,
-  });
-  const curbGeo = new THREE.BoxGeometry(0.38, 0.2, 1);
-  const railGeo = new THREE.BoxGeometry(0.1, 0.72, 1);
-
-  for (let i = 0; i < samples.length; i += 2) {
-    const s = samples[i];
-    const next = samples[(i + 2) % samples.length];
-    if (!segmentOnRamp(s, next)) continue;
-    const dx = next.point.x - s.point.x;
-    const dz = next.point.z - s.point.z;
-    const dy = next.point.y - s.point.y;
-    const horiz = Math.hypot(dx, dz) || 1;
-    const len = Math.max(1.2, Math.hypot(horiz, dy) + 0.12);
-    const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-    const pitch = Math.atan2(dy, horiz);
-    const y = s.point.y;
-
-    for (const side of [1, -1]) {
-      const curb = new THREE.Mesh(curbGeo, curbMat);
-      const pos = s.point.clone().addScaledVector(s.normal, side * (ROAD_HALF + 0.22));
-      curb.position.set(pos.x, y + 0.1, pos.z);
-      curb.rotation.order = "YXZ";
-      curb.rotation.y = yaw;
-      curb.rotation.x = -pitch;
-      curb.scale.z = len;
-      scene.add(curb);
-
-      const rail = new THREE.Mesh(railGeo, railMat);
-      const rpos = s.point.clone().addScaledVector(s.normal, side * (ROAD_HALF + 0.56));
-      rail.position.set(rpos.x, y + 0.52, rpos.z);
-      rail.rotation.order = "YXZ";
-      rail.rotation.y = yaw;
-      rail.rotation.x = -pitch;
-      rail.scale.z = len;
-      scene.add(rail);
+function addCurbsAndBarriers(scene,samples,sets) {
+  const dummy=new THREE.Object3D();
+  const curbMat=sets.material(0x9ea29d);
+  const railMat=new THREE.MeshStandardMaterial({color:0xbfc6bf,metalness:.43,roughness:.48});
+  const railGeo=new THREE.BoxGeometry(.09,.12,1),curbGeo=new THREE.BoxGeometry(.42,.36,1),postGeo=new THREE.BoxGeometry(.11,.84,.11);
+  const curbs=[],rails=[],posts=[];
+  function matrix(target,x,y,z,yaw,pitch,len=1){
+    dummy.position.set(x,y,z);dummy.rotation.set(-pitch,yaw,0,"YXZ");dummy.scale.set(1,1,len);dummy.updateMatrix();target.push(dummy.matrix.clone());
+  }
+  for(let i=0;i<samples.length;i+=2){
+    const s=samples[i],next=samples[(i+2)%samples.length];
+    if(!segmentOnRamp(s,next))continue;
+    for(const side of [-1,1]){
+      const push=offset=>{
+        const a=s.point.clone().addScaledVector(s.normal,side*(ROAD_HALF+offset));
+        const b=next.point.clone().addScaledVector(next.normal,side*(ROAD_HALF+offset));
+        return {p:a.clone().lerp(b,.5),a,d:b.clone().sub(a)};
+      };
+      const c=push(.22),r=push(.56);
+      const yaw=Math.atan2(r.d.x,r.d.z),pitch=Math.atan2(r.d.y,Math.hypot(r.d.x,r.d.z)),len=r.d.length()+.045;
+      matrix(curbs,c.p.x,c.p.y+.15,c.p.z,yaw,pitch,c.d.length()+.045);
+      for(const h of [.53,.91])matrix(rails,r.p.x,r.p.y+h,r.p.z,yaw,pitch,len);
+      matrix(posts,r.a.x,r.a.y+.54,r.a.z,yaw,0);
     }
+  }
+  for(const [geo,mat,parts,name] of [[curbGeo,curbMat,curbs,"ramp concrete curb"],[railGeo,railMat,rails,"ramp double steel guardrails"],[postGeo,railMat,posts,"ramp barrier posts"]]){
+    const mesh=new THREE.InstancedMesh(geo,mat,parts.length);
+    parts.forEach((v,i)=>mesh.setMatrixAt(i,v));
+    mesh.receiveShadow=true;mesh.castShadow=true;mesh.name=name;mesh.computeBoundingSphere();scene.add(mesh);
   }
 }
 
-function addRampBodies(scene, samples) {
-  const maps = makeConcreteMaps("#6d737b", "#343a42");
-  maps.map.repeat.set(3, 4);
-  maps.roughnessMap.repeat.set(3, 4);
-  const concrete = new THREE.MeshStandardMaterial({
-    map: maps.map,
-    roughnessMap: maps.roughnessMap,
-    color: 0xb7bcc4,
-    roughness: 0.86,
-    metalness: 0.04,
-  });
-  const bodyGeo = new THREE.BoxGeometry(ROAD_HALF * 2, 0.28, 1);
-  for (let i = 0; i < samples.length; i += 2) {
-    const s = samples[i];
-    const next = samples[(i + 2) % samples.length];
-    if (!segmentOnRamp(s, next)) continue;
-    const dx = next.point.x - s.point.x;
-    const dz = next.point.z - s.point.z;
-    const dy = next.point.y - s.point.y;
-    const horiz = Math.hypot(dx, dz) || 1;
-    const len = Math.max(1.2, Math.hypot(horiz, dy) + 0.08);
-    const body = new THREE.Mesh(bodyGeo, concrete);
-    body.position.set(
-      (s.point.x + next.point.x) * 0.5,
-      (s.point.y + next.point.y) * 0.5 - 0.2,
-      (s.point.z + next.point.z) * 0.5,
-    );
-    body.rotation.order = "YXZ";
-    body.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
-    body.rotation.x = -Math.atan2(dy, horiz);
-    body.scale.z = len;
-    body.receiveShadow = true;
-    body.castShadow = true;
-    scene.add(body);
+function addRampBodies(scene, samples, sets) {
+  const concrete=sets.material(0xa6a7a0);
+  const geo=new THREE.BoxGeometry(ROAD_HALF*2,.28,1);
+  applyWorldUVs(geo,4);
+  const matrices=[],dummy=new THREE.Object3D();
+  for(let i=0;i<samples.length;i+=2){
+    const s=samples[i],next=samples[(i+2)%samples.length];
+    if(!segmentOnRamp(s,next))continue;
+    const d=next.point.clone().sub(s.point),h=Math.hypot(d.x,d.z)||1;
+    dummy.position.copy(s.point).lerp(next.point,.5);dummy.position.y-=.20;
+    dummy.rotation.set(-Math.atan2(d.y,h),Math.atan2(d.x,d.z),0,"YXZ");
+    dummy.scale.set(1,1,Math.max(1.2,d.length()+.08));dummy.updateMatrix();matrices.push(dummy.matrix.clone());
   }
+  const mesh=new THREE.InstancedMesh(geo,concrete,matrices.length);
+  matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));
+  mesh.receiveShadow=true;mesh.castShadow=true;mesh.name="prefabricated concrete ramp bodies";mesh.computeBoundingSphere();scene.add(mesh);
 }
 
 function addRampMarkings(scene, samples) {
@@ -294,116 +174,14 @@ function addRampMarkings(scene, samples) {
   }
 }
 
-function addGarageAccents(scene) {
-  const accentGeo = new THREE.BoxGeometry(0.18, 1.15, 0.12);
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xffffff,
-    emissiveIntensity: 1.15,
-    roughness: 0.34,
-  });
-  const accents = new THREE.InstancedMesh(accentGeo, accentMat, FLOOR_COUNT * 6);
-  const colors = [0x52c8ff, 0xffc15a, 0xff668a];
-  const dummy = new THREE.Object3D();
-  let index = 0;
-  for (let floor = 0; floor < FLOOR_COUNT; floor += 1) {
-    const y = floor * FLOOR_H + 0.82;
-    for (let i = 0; i < 6; i += 1) {
-      dummy.position.set(-42 + i * 16.8, y, -GARAGE_D * 0.5 + 0.28);
-      dummy.updateMatrix();
-      accents.setMatrixAt(index, dummy.matrix);
-      accents.setColorAt(index, new THREE.Color(colors[floor]));
-      index += 1;
-    }
-  }
-  accents.instanceMatrix.needsUpdate = true;
-  accents.instanceColor.needsUpdate = true;
-  scene.add(accents);
-}
-
-
-
-const BAY_LINE_MAT = new THREE.MeshStandardMaterial({ color: 0xe6e2d4, roughness: 0.55 });
-const BAY_GEO = new THREE.BoxGeometry(2.5, 0.03, 4.4);
-const BAY_STOP_GEO = new THREE.BoxGeometry(2.2, 0.12, 0.16);
-const SIGN_GEO = new THREE.PlaneGeometry(2.4, 1.2);
-
-function addBayRow(scene, samples, y, z, x0, x1, facing) {
-  for (let x = x0; x <= x1; x += 3.1) {
-    const bayZ = z + facing * 2.2;
-    if (nearRoad(x, bayZ, samples, ROAD_HALF + 2.4)) continue;
-    const bay = new THREE.Mesh(BAY_GEO, BAY_LINE_MAT);
-    bay.position.set(x, y + 0.035, bayZ);
-    scene.add(bay);
-    const stop = new THREE.Mesh(BAY_STOP_GEO, BAY_LINE_MAT);
-    stop.position.set(x, y + 0.08, z + facing * 4.35);
-    scene.add(stop);
-  }
-}
-
-function addSign(scene, texture, x, y, z, yaw) {
-  const sign = new THREE.Mesh(
-    SIGN_GEO,
-    new THREE.MeshStandardMaterial({
-      map: texture,
-      roughness: 0.45,
-      metalness: 0.1,
-      emissive: 0x222018,
-      emissiveIntensity: 0.25,
-    }),
-  );
-  sign.position.set(x, y, z);
-  sign.rotation.y = yaw;
-  scene.add(sign);
-}
-
-function addGarageShell(scene, samples) {
+function addGarageShell(scene, samples, sets) {
   const columns = [];
-  const slabMaps = makeConcreteMaps("#7a8189", "#3d434b");
-  const wallTex = makeWallMaps();
-  const columnTex = makeColumnMaps();
-  const beamMaps = makeConcreteMaps("#5f666e", "#343a42");
-  wallTex.repeat.set(6, 2.4);
-  columnTex.repeat.set(1, 3);
-  beamMaps.map.repeat.set(2, 1);
-  beamMaps.roughnessMap.repeat.set(2, 1);
-
-  const concrete = new THREE.MeshStandardMaterial({
-    map: slabMaps.map,
-    roughnessMap: slabMaps.roughnessMap,
-    color: 0xa8b0b8,
-    roughness: 0.9,
-    metalness: 0.04,
-  });
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: wallTex,
-    color: 0x9aa1aa,
-    roughness: 0.9,
-    metalness: 0.04,
-  });
-  const beamMat = new THREE.MeshStandardMaterial({
-    map: beamMaps.map,
-    roughnessMap: beamMaps.roughnessMap,
-    color: 0x9299a2,
-    roughness: 0.84,
-    metalness: 0.06,
-  });
-  const columnMat = new THREE.MeshStandardMaterial({
-    map: columnTex,
-    color: 0xa2a9b2,
-    roughness: 0.86,
-    metalness: 0.05,
-  });
-  const lampMat = new THREE.MeshStandardMaterial({
-    color: 0xe8f3ff,
-    emissive: 0xd7e8ff,
-    emissiveIntensity: 1.65,
-    roughness: 0.35,
-  });
-  const parapetMat = wallMat;
-
+  const concrete=sets.floor(0xd0d0c6);
+  const wallMat=sets.material(0xc1c0b5);
+  const beamMat=sets.material(0xbdb9ad);
+  const columnMat=sets.material(0xcbc8bc);
+  const parapetMat=wallMat;
   const slabH = 0.32;
-  const wallH = FLOOR_H * FLOOR_COUNT + 1.15;
 
   function makeSlabGeometry(floor) {
     const holes = rampHolesForFloor(floor);
@@ -426,18 +204,36 @@ function addGarageShell(scene, samples) {
     }
     const geometry = new THREE.ExtrudeGeometry(shape, { depth: slabH, bevelEnabled: false });
     geometry.rotateX(Math.PI / 2);
-    applyWorldUVs(geometry, 6);
+    applyWorldUVs(geometry, 4);
     return geometry;
   }
-  const columnGeo = new THREE.BoxGeometry(COLUMN_SIZE, wallH - 0.4, COLUMN_SIZE);
-  const postGeo = new THREE.BoxGeometry(0.7, wallH, 0.7);
-  const parapetXGeo = new THREE.BoxGeometry(GARAGE_W, 1.05, 0.42);
-  const parapetZGeo = new THREE.BoxGeometry(0.42, 1.05, GARAGE_D);
-  const headerXGeo = new THREE.BoxGeometry(GARAGE_W, 0.38, 0.42);
-  const headerZGeo = new THREE.BoxGeometry(0.42, 0.38, GARAGE_D);
-  const beamXGeo = new THREE.BoxGeometry(GARAGE_W - 2.4, 0.38, 0.42);
-  const beamZGeo = new THREE.BoxGeometry(0.42, 0.38, GARAGE_D - 2.4);
-  const lampGeo = new THREE.BoxGeometry(4.5, 0.08, 0.24);
+  const box = (w,h,d)=>{const g=new THREE.BoxGeometry(w,h,d);applyWorldUVs(g,4);return g;};
+  const columnGeo = box(COLUMN_SIZE,FLOOR_H*2,COLUMN_SIZE);
+  const roofColumnGeo=box(COLUMN_SIZE,1.35,COLUMN_SIZE);
+  const postGeo=box(.7,FLOOR_H*2+1.05,.7);
+  const parapetXGeo=box(GARAGE_W,1.05,.42);
+  const parapetZGeo=box(.42,1.05,GARAGE_D);
+  const headerXGeo=box(GARAGE_W,.48,.42);
+  const headerZGeo=box(.42,.48,GARAGE_D);
+  function beams(axis,floor,y) {
+    const length=axis==="x"?GARAGE_W-2.4:GARAGE_D-2.4;
+    const holes=rampHolesForFloor(floor+1);
+    const max=axis==="x"?GARAGE_D*.5:GARAGE_W*.5;
+    for(let cross=-max+10;cross<max-4;cross+=12){
+      let intervals=[[-length*.5,length*.5]];
+      for(const hole of holes){
+        const crossMin=axis==="x"?hole.z0:hole.x0,crossMax=axis==="x"?hole.z1:hole.x1;
+        if(cross+.24<crossMin||cross-.24>crossMax)continue;
+        const lo=(axis==="x"?hole.x0:hole.z0)-.16,hi=(axis==="x"?hole.x1:hole.z1)+.16;
+        intervals=intervals.flatMap(([a,b])=>hi<=a||lo>=b?[[a,b]]:[[a,Math.max(a,lo)],[Math.min(b,hi),b]].filter(([p,q])=>q-p>.5));
+      }
+      for(const [a,b] of intervals){
+        const beam=new THREE.Mesh(axis==="x"?box(b-a,.46,.58):box(.58,.46,b-a),beamMat);
+        beam.position.set(axis==="x"?(a+b)*.5:cross,y,axis==="x"?cross:(a+b)*.5);
+        beam.receiveShadow=true;beam.castShadow=true;scene.add(beam);
+      }
+    }
+  }
 
   for (let floor = 0; floor < FLOOR_COUNT; floor += 1) {
     const y = floor * FLOOR_H;
@@ -447,23 +243,9 @@ function addGarageShell(scene, samples) {
     slab.castShadow = true;
     scene.add(slab);
 
-    addBayRow(scene, samples, y, -GARAGE_D / 2 + 0.7, -46, 46, 1);
-    addBayRow(scene, samples, y, GARAGE_D / 2 - 0.7, -46, 46, -1);
-    addBayRow(scene, samples, y, -8.5, -22, 22, 1);
-    addBayRow(scene, samples, y, 8.5, -22, 22, -1);
-
-    if (floor < FLOOR_COUNT - 1) {
-      const ceilingY = y + FLOOR_H - 0.42;
-      for (let x = -72; x <= 72; x += 12) {
-        const beam = new THREE.Mesh(beamZGeo, beamMat);
-        beam.position.set(x, ceilingY, 0);
-        scene.add(beam);
-      }
-      for (let z = -36; z <= 36; z += 12) {
-        const beam = new THREE.Mesh(beamXGeo, beamMat);
-        beam.position.set(0, ceilingY - 0.02, z);
-        scene.add(beam);
-      }
+    if(floor<FLOOR_COUNT-1){
+      beams("z",floor,y+FLOOR_H-.53);
+      beams("x",floor,y+FLOOR_H-.55);
     }
   }
 
@@ -471,10 +253,19 @@ function addGarageShell(scene, samples) {
     for (let z = -30; z <= 30; z += 10) {
       if (nearRoad(x, z, samples, ROAD_HALF + 1.35)) continue;
       const column = new THREE.Mesh(columnGeo, columnMat);
-      column.position.set(x, (wallH - 0.4) / 2 - 0.1, z);
+      column.position.set(x,FLOOR_H-.1,z);
+      const cap=new THREE.Mesh(roofColumnGeo,columnMat);
+      cap.position.set(x,FLOOR_H*2+.675,z);cap.castShadow=cap.receiveShadow=true;scene.add(cap);
       column.castShadow = true;
       column.receiveShadow = true;
       scene.add(column);
+      // Narrow cast-in-place column head joints appear only overhead.
+      // No new collider or pillar on the driving plane.
+      for(let f=0;f<FLOOR_COUNT-1;f++){
+        const capital=new THREE.Mesh(box(COLUMN_SIZE,.24,COLUMN_SIZE),beamMat);
+        capital.position.set(x,(f+1)*FLOOR_H-.58,z);
+        capital.castShadow=capital.receiveShadow=true;scene.add(capital);
+      }
       columns.push({ x, z, half: COLUMN_SIZE * 0.5 });
     }
   }
@@ -499,6 +290,7 @@ function addGarageShell(scene, samples) {
       parapet.receiveShadow = true;
       scene.add(parapet);
 
+      if(floor===FLOOR_COUNT-1)continue;
       const header = new THREE.Mesh(
         side.axis === "x" ? headerXGeo : headerZGeo,
         wallMat,
@@ -513,62 +305,14 @@ function addGarageShell(scene, samples) {
       const t = i / posts - 0.5;
       const along = t * side.length;
       const post = new THREE.Mesh(postGeo, columnMat);
-      if (side.axis === "x") post.position.set(along, wallH / 2 - 0.15, side.pos);
-      else post.position.set(side.pos, wallH / 2 - 0.15, along);
+      if (side.axis === "x") post.position.set(along, (FLOOR_H*2+1.05)/2-.08, side.pos);
+      else post.position.set(side.pos, (FLOOR_H*2+1.05)/2-.08, along);
       post.castShadow = true;
       scene.add(post);
     }
   }
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(52, 0.22, 28), concrete);
-  roof.position.set(0, FLOOR_H * FLOOR_COUNT + 0.2, 0);
-  scene.add(roof);
-
-  const sign1 = makeSignTexture("1F", "START");
-  const sign2 = makeSignTexture("2F", "NORTH");
-  const sign3 = makeSignTexture("3F", "ROOF");
-  const rampUp = makeSignTexture("UP", "RAMP");
-  const rampDown = makeSignTexture("DN", "RAMP");
-  addSign(scene, sign1, -18, 2.4, -GARAGE_D / 2 + 0.4, 0);
-  addSign(scene, sign2, 18, FLOOR_H + 2.4, GARAGE_D / 2 - 0.4, Math.PI);
-  addSign(scene, sign3, -18, FLOOR_H * 2 + 2.4, -GARAGE_D / 2 + 0.4, 0);
-  addSign(scene, rampUp, EAST_UP_X - 3.4, 2.6, -10, -Math.PI / 2);
-  addSign(scene, rampUp, WEST_UP_X + 3.4, FLOOR_H + 2.6, 10, Math.PI / 2);
-  addSign(scene, rampDown, EAST_DOWN_X - 3.4, FLOOR_H * 2 + 2.6, -10, -Math.PI / 2);
-  addSign(scene, rampDown, WEST_DOWN_X + 3.4, FLOOR_H + 2.6, 10, Math.PI / 2);
-
-  for (let floor = 0; floor < FLOOR_COUNT; floor += 1) {
-    const lampY = floor === FLOOR_COUNT - 1 ? floor * FLOOR_H + 4.6 : floor * FLOOR_H + FLOOR_H - 0.62;
-    const lightY = lampY - 0.12;
-    const xs = [-72,-48,-24,0,24,48,72];
-    const zs = floor === 1 ? [26, 16, 6] : [-26, -8];
-    if (floor === 1) zs.push(34);
-    else zs.push(-34);
-
-    for (const x of xs) {
-      for (const z of zs) {
-        const tube = new THREE.Mesh(lampGeo, lampMat);
-        tube.position.set(x, lampY, z);
-        scene.add(tube);
-      }
-    }
-
-    for (const x of [-28, 28]) {
-      for (const z of [-18, 18]) {
-        const light = new THREE.PointLight(floor===1 ? 0xffc78a : 0xc9e6ff, 32, 38, 2);
-        light.position.set(x, lightY, z);
-        if (x < 0) light.userData.nearOnly = true;
-        scene.add(light);
-      }
-    }
-    const rampLight = new THREE.PointLight(0xffe6c2, 12, 24, 2);
-    rampLight.position.set(floor === 1 ? WEST_UP_X : EAST_UP_X, lightY, 0);
-    scene.add(rampLight);
-    const downLight = new THREE.PointLight(0xffe6c2, 10, 22, 2);
-    downLight.position.set(floor === 1 ? WEST_DOWN_X : EAST_DOWN_X, lightY, 0);
-    scene.add(downLight);
-  }
-
+  // Luminaires and physical fittings are installed in parkingArchitecture / garageLights.
   return columns;
 }
 
@@ -701,13 +445,13 @@ export function createWorld(scene) {
   const curve = createDriftCurve();
   const samples = sampleDriftCurve(curve, 820);
   const driftZone = createDriftZone(samples, ROAD_HALF);
-  const asphalt = makeAsphaltMaps("parking");
+  const sets = parkingConcreteSets();
 
   scene.background = new THREE.Color(0x06080e);
   scene.fog = new THREE.Fog(0x0b1018, 46, 230);
 
-  scene.add(new THREE.HemisphereLight(0xb7c4e0, 0x1c2028, 1.12));
-  const moon = new THREE.DirectionalLight(0xc5d0ea, 0.56);
+  scene.add(new THREE.HemisphereLight(0xc3d0e7, 0x493e31, .70));
+  const moon = new THREE.DirectionalLight(0xc5d0ea, 0.72);
   moon.position.set(-28, 48, 16);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
@@ -728,17 +472,18 @@ export function createWorld(scene) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const columns = addGarageShell(scene, samples);
+  const columns = addGarageShell(scene, samples,sets);
   garageLights(scene,columns,FLOOR_COUNT,FLOOR_H,GARAGE_W,GARAGE_D);
-  overhead(scene,FLOOR_COUNT,FLOOR_H,GARAGE_W,GARAGE_D);
-  addNightSky(scene,0,"parking");
-  addRoadMesh(scene, samples, asphalt);
+  addParkingArchitecture(scene,samples,columns,sets);
+  addParkingBays(scene,samples,columns);
+  addParkingAuthenticity(scene,samples,columns,sets);
+  addParkingServiceDetail(scene,sets,samples,columns);
+  addParkingCity(scene);
+  addRoadMesh(scene, samples, sets);
   markCircuit(scene,samples);
-  addRampBodies(scene, samples);
-  addCurbsAndBarriers(scene, samples);
+  addRampBodies(scene, samples,sets);
+  addCurbsAndBarriers(scene, samples,sets);
   addRampMarkings(scene, samples);
-  addGarageAccents(scene);
-  addParkingScaleDetails(scene, FLOOR_COUNT, FLOOR_H, GARAGE_W, GARAGE_D);
   addCones(scene, driftZone.clipMarkers);
   const drive = makeDrive(samples, columns);
 

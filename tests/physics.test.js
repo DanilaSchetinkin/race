@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CARS } from "../src/cars.js";
+import { ACTIVE_CARS as CARS } from "../src/activeFleet.js";
 import { createVehicleState, resetVehicle, stepVehicle, bounce } from "../src/physics.js";
 
 const spawn = { x: 0, z: 0, yaw: 0 };
