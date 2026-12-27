@@ -1,5 +1,7 @@
 # Drift King
 
+**[Текущая версия V7](DRIFT-KING-V7-PERFORMANCE.md)** · [Архив с кадрами и отчётами V4–V6.6](https://github.com/DanilaSchetinkin/race/tree/a41f3025bb343a52cc42ad80793a26bfad2a020e)
+
 **V6.1 — [мобильная совместимость, сенсорное управление и графический бюджет](DRIFT-KING-V6.1-MOBILE.md)**.
 
 **V6 — [салоны, анимация, свет, оптимизация и эксперимент Godot](DRIFT-KING-V6-NEXT.md)**.
