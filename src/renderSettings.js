@@ -1,3 +1,4 @@
+import {adaptiveQuality} from './adaptiveV7.js';
 import * as THREE from "three";
 import { tougeReflection } from "./lightAtmosphere.js";
 import { garageReflection } from "./garageLightProbe.js";
@@ -9,8 +10,8 @@ const QUALITY = {
     name: "low",
     pixelRatio: 1,
     shadows: false,
-    bloom: false,
-    bloomScale: 0.45,
+    bloom: true,
+    bloomScale: 0.56,
     rain: false,
     distantLights: false,
     fovKick: false,
@@ -21,7 +22,7 @@ const QUALITY = {
     pixelRatio: 1.5,
     shadows: true,
     bloom: true,
-    bloomScale: 0.75,
+    bloomScale: 0.83,
     rain: true,
     distantLights: true,
     fovKick: true,
@@ -47,9 +48,9 @@ export const MAP_LOOK = {
     fogColor: 0x0b1018,
     fogNear: 38,
     fogFar: 238,
-    bloom: 0.15,
-    bloomRadius: 0.42,
-    bloomThreshold: 1.10,
+    bloom: 0.48,
+    bloomRadius: 0.30,
+    bloomThreshold: 1.16,
   },
   touge: {
     exposure: 1.04,
@@ -57,19 +58,19 @@ export const MAP_LOOK = {
     fogColor: 0x16222d,
     fogNear: 33,
     fogFar: 225,
-    bloom: 0.16,
-    bloomRadius: 0.42,
-    bloomThreshold: 1.03,
+    bloom: 0.62,
+    bloomRadius: 0.36,
+    bloomThreshold: 1.10,
   },
   wangan: {
     exposure: 0.91,
     background: 0x04060b,
     fogColor: 0x1b2530,
-    fogNear: 72,
-    fogFar: 390,
-    bloom: 0.15,
-    bloomRadius: 0.40,
-    bloomThreshold: 1.12,
+    fogNear: 58,
+    fogFar: 260,
+    bloom: 0.66,
+    bloomRadius: 0.34,
+    bloomThreshold: 1.13,
   },
 };
 
@@ -81,11 +82,13 @@ const profiles=Object.fromEntries(Object.entries(QUALITY).map(([name,q])=>[name,
   ...(mobile?MOBILE_RENDER_BUDGET[name]:{})
 })]));
 let currentQuality = resolveInitialQuality(readSavedRenderQuality(),mobile);
+const auto=adaptiveQuality(mobile?"low":"medium");
+let autoActive=false;
 let currentMap = "parking";
 let hdrAvailable=true;
 const composerRatios=new WeakMap();
 export function setRenderHDRSupported(supported){hdrAvailable=Boolean(supported);}
-export function getRenderPixelRatio(name=currentQuality){return renderPixelRatio(name,globalThis.window,mobile);}
+export function getRenderPixelRatio(name=currentQuality){const ratio=renderPixelRatio(name,globalThis.window,mobile);if(!autoActive||mobile)return ratio;const area=Math.max(1,(globalThis.window?.innerWidth||1)*(globalThis.window?.innerHeight||1)),cap=({low:950000,medium:1600000,high:2300000})[name];return Math.min(ratio,Math.sqrt(cap/area));}
 export function applyRenderScale(renderer,composer){
   const ratio=getRenderPixelRatio();
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
@@ -95,6 +98,7 @@ export function applyRenderScale(renderer,composer){
 
 export function readQualityName() {
   const value = globalThis.document?.getElementById("quality")?.value;
+  if(value==="auto")return auto.tier;
   return QUALITY[value] ? value : currentQuality;
 }
 
@@ -108,18 +112,26 @@ export function setQuality(name) {
 }
 
 export function applyRendererQuality(renderer, composer, bloom) {
+  const nextAuto=globalThis.document?.getElementById("quality")?.value==="auto";
+  if(nextAuto!==autoActive){autoActive=nextAuto;auto.reset(mobile?"low":"medium");}
   const quality = setQuality(readQualityName());
   applyRenderScale(renderer,composer);
   renderer.shadowMap.enabled = quality.shadows;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const look = MAP_LOOK[currentMap] || MAP_LOOK.parking;
   bloom.enabled = quality.bloom && hdrAvailable;
+  bloom.setProfile?.(quality.name);
   bloom.strength = look.bloom * quality.bloomScale;
   bloom.radius = look.bloomRadius;
   bloom.threshold = look.bloomThreshold;
   return quality;
 }
 
+export function updateAutoQuality(ms,renderer,composer,bloom,scene){
+ if(!autoActive||!auto.sample(ms))return false;
+ applyRendererQuality(renderer,composer,bloom);applySceneQuality(scene);return true;
+}
+export function qualityLabel(){return (autoActive?"Авто · ":"")+({low:"Low",medium:"Medium",high:"High"})[currentQuality];}
 export function applyMapLook(scene, renderer, bloom, mapId) {
   currentMap = MAP_LOOK[mapId] ? mapId : "parking";
   const look = MAP_LOOK[currentMap];
@@ -143,7 +155,7 @@ export function applyMapLook(scene, renderer, bloom, mapId) {
     scene.environmentIntensity=.62;
   } else {
     scene.environment = scene.userData.urbanEnvironment;
-    scene.environmentIntensity = .42;
+    scene.environmentIntensity = .37;
   }
   }
   scene.background = new THREE.Color(look.background);
@@ -156,6 +168,7 @@ export function applyMapLook(scene, renderer, bloom, mapId) {
   bloom.radius = look.bloomRadius;
   bloom.threshold = look.bloomThreshold;
   bloom.enabled = quality.bloom && hdrAvailable;
+  bloom.setProfile?.(quality.name);
   applySceneQuality(scene);
 }
 
@@ -178,7 +191,10 @@ export function applyWeatherLook(scene,world,wet,dt) {
 
 export function applySceneQuality(scene) {
   const quality = getQuality();
-  scene.userData.mobileDecorationScale = quality.name === "high" ? .88 : quality.name === "medium" ? .76 : .62;
+  for(const light of scene.userData.v7LocalLights||[])light.visible=true;
+  scene.userData.v7LocalLights=[];
+  scene.userData.v7Tier=quality.name;
+  scene.userData.mobileDecorationScale=mobile&&quality.name==="low"?.62:1;
   scene.traverse((node) => {
     if (!node.isLight) return;
     if (node.userData.distant) node.visible = quality.distantLights;
@@ -188,7 +204,19 @@ export function applySceneQuality(scene) {
     } else if (node.userData.headlight && node.userData.baseIntensity) {
       node.intensity = node.userData.baseIntensity;
     }
+    if(quality.name==="low"&&node.visible&&!node.userData.headlight&&(node.isSpotLight||node.isPointLight))scene.userData.v7LocalLights.push(node);
   });
+  scene.userData.v7LightTime=-Infinity;
+}
+const lightPositionV7=new THREE.Vector3();
+export function updateLocalLights(scene,camera,now){
+ const list=scene.userData.v7LocalLights;if(!list?.length||now-scene.userData.v7LightTime<150)return;
+ scene.userData.v7LightTime=now;
+ for(const type of ["SpotLight","PointLight"]){
+  const lights=list.filter(l=>l.type===type&&l.parent).map(l=>({l,d:l.getWorldPosition(lightPositionV7).distanceToSquared(camera.position)*(l.visible?.90:1)})).sort((a,b)=>a.d-b.d);
+  const limit=type==="SpotLight"?6:2;
+  for(let i=0;i<lights.length;i++)lights[i].l.visible=i<limit;
+ }
 }
 
 

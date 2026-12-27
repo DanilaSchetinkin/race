@@ -95,7 +95,7 @@ export function plantTrees(scene, spots) {
   const boles=new Map();
   function bole(point,thick,height,seed,color,close){
     const base=point(0),key=`${Math.floor(base.x/36)},${Math.floor(base.z/36)}`;
-    if(!boles.has(key))boles.set(key,{positions:[],uv:[],colors:[],index:[],detail:[]});
+    if(!boles.has(key))boles.set(key,{positions:[],uv:[],colors:[],index:[]});
     const b=boles.get(key), start=b.positions.length/3, ring=close?10:6, ts=close?[0,.025,.08,.19,.36,.55,.72,.84,.94,1]:[0,.045,.19,.42,.68,.86,1];
     for(let j=0;j<ts.length;j++){
       const t=ts[j],center=point(t), radius=thick*(.05+.95*Math.pow(1-t,.80))*(j===0?1.52:j===1?1.19:1);
@@ -114,9 +114,8 @@ export function plantTrees(scene, spots) {
   // preserve a believable branch silhouette even against the night sky.
   function limbTube(points,thick,tipRatio,color,seed){
     const base=points[0],key=`${Math.floor(base.x/36)},${Math.floor(base.z/36)}`;
-    if(!boles.has(key))boles.set(key,{positions:[],uv:[],colors:[],index:[],detail:[]});
-    const b=boles.get(key),start=b.positions.length/3,ring=thick>.085?6:4;
-    const indices=thick>.085?b.index:b.detail;
+    if(!boles.has(key))boles.set(key,{positions:[],uv:[],colors:[],index:[]});
+    const b=boles.get(key),start=b.positions.length/3,ring=thick>.085?7:6;
     const direction=points.at(-1).clone().sub(base).normalize();
     const reference=Math.abs(direction.z)>.84?new T.Vector3(1,0,0):new T.Vector3(0,0,1);
     let distance=0;
@@ -136,7 +135,7 @@ export function plantTrees(scene, spots) {
         b.positions.push(p.x,p.y,p.z);b.uv.push(k/ring*1.05,distance*.82);
         const shade=color.clone().multiplyScalar(.84+.13*Math.cos(a+seed)**2+.075*t);
         b.colors.push(shade.r,shade.g,shade.b);
-        if(j<points.length-1&&k<ring){const q=start+j*(ring+1)+k,r=q+ring+1;indices.push(q,q+1,r,q+1,r+1,r);}
+        if(j<points.length-1&&k<ring){const q=start+j*(ring+1)+k,r=q+ring+1;b.index.push(q,q+1,r,q+1,r+1,r);}
       }
     }
   }
@@ -290,19 +289,8 @@ export function plantTrees(scene, spots) {
   applyTougePbr(boleMat,"bark",1);
   boleMat.map.wrapT=T.RepeatWrapping;
   for(const [key,b] of boles){
-    const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(b.positions,3));g.setAttribute("uv",new T.Float32BufferAttribute(b.uv,2));g.setAttribute("color",new T.Float32BufferAttribute(b.colors,3));g.setIndex(b.index.concat(b.detail));g.computeVertexNormals();
-    const mesh=new T.Mesh(g,boleMat);mesh.name=`Continuous timber · ${key}`;mesh.castShadow=true;mesh.receiveShadow=true;
-    // Keep trunks and major branches in the shadow map. Fine limbs are only
-    // resolved by the colour pass when the tree cell is close to the camera.
-    const core=b.index.length;
-    g.computeBoundingSphere();
-    mesh.onBeforeShadow=()=>g.setDrawRange(0,core);
-    mesh.onBeforeRender=(_,world,camera)=>{
-      const sphere=g.boundingSphere;
-      g.setDrawRange(0,camera.position.distanceTo(sphere.center)-sphere.radius>52 ? core : Infinity);
-    };
-    mesh.onAfterShadow=mesh.onAfterRender=()=>g.setDrawRange(0,Infinity);
-    scene.add(mesh);
+    const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(b.positions,3));g.setAttribute("uv",new T.Float32BufferAttribute(b.uv,2));g.setAttribute("color",new T.Float32BufferAttribute(b.colors,3));g.setIndex(b.index);g.computeVertexNormals();
+    const mesh=new T.Mesh(g,boleMat);mesh.name=`Continuous timber · ${key}`;mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
   }
   for(const batch of batches.values()){const mesh=batch.build();if(mesh)mesh.receiveShadow=true;}
 }

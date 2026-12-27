@@ -1,3 +1,4 @@
+import {cleanPose} from './netValidationV7.js';
 import { joinRoom } from "trystero";
 
 const APP_ID = "danilaschetinkin.github.io/race";
@@ -256,8 +257,8 @@ export function createNet(handlers = {}) {
     poseAction = room.makeAction("pose");
 
     poseAction.onMessage((pose, { userId }) => {
-      if (!validPose(pose) || userId === selfId) return;
-      handlers.onPose?.(userId, pose);
+      const safe=cleanPose(pose);if(!safe||userId===selfId)return;
+      handlers.onPose?.(userId,safe);
     });
 
     profileState.onChange(() => {

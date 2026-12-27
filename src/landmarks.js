@@ -1,3 +1,5 @@
+import {registerVolumetricLamp} from './volumetricLight.js';
+import {lampHalo} from './nightBloom.js';
 import * as T from "three";
 
 const up=new T.Vector3(0,1,0);
@@ -25,7 +27,7 @@ export function passGate(scene,sample,half) {
   const black=new T.MeshStandardMaterial({color:0x15151c,roughness:.36,metalness:.45});
   const stone=new T.MeshStandardMaterial({color:0x68665e,roughness:.91});
   const bronze=new T.MeshStandardMaterial({color:0xbb7e31,metalness:.62,roughness:.27});
-  const paper=new T.MeshStandardMaterial({color:0xffbb65,emissive:0xff6515,emissiveIntensity:2});
+  const paper=new T.MeshStandardMaterial({color:0xffbb65,emissive:0xff6515,emissiveIntensity:2.45});
   function put(geo,mat,point){
     const part=new T.Mesh(geo,mat);
     part.position.copy(point);
@@ -44,6 +46,8 @@ export function passGate(scene,sample,half) {
       const u=x-side*offset;
       put(new T.CylinderGeometry(.021,.021,.78,6),black,v(u,6.18));
       put(new T.SphereGeometry(.31,16,12),paper,v(u,5.48)).scale.y=1.38;
+      lampHalo(scene,v(u,5.48),0xff8a35,1.28,.19);
+      registerVolumetricLamp(scene,v(u,5.06),v(u,.22),0xff9f58,{spread:.57,power:.048});
       for(const y of [5.08,5.88]) put(new T.CylinderGeometry(.18,.18,.1,12),black,v(u,y));
       if(offset>2) continue;
       const lamp=new T.PointLight(0xff7c30,10,14,2);

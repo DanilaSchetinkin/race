@@ -1,0 +1,1758 @@
+{
+  "results": {
+    "garage": {
+      "viewport": [
+        393,
+        873
+      ],
+      "canvas": [
+        393,
+        873
+      ],
+      "start": {
+        "x": 20,
+        "y": 800,
+        "w": 353,
+        "h": 52
+      },
+      "garage": {
+        "x": 8,
+        "y": 8,
+        "w": 377,
+        "h": 857
+      },
+      "scroll": {
+        "client": 692,
+        "scroll": 777
+      },
+      "buttons": [],
+      "huds": [],
+      "overlaps": [],
+      "quality": "low",
+      "info": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": false,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 0,
+        "y": 0,
+        "z": -80,
+        "yaw": -0.37601219569093075,
+        "cam": [
+          -4.9,
+          3.05,
+          -85.1
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "rx7",
+        "map": "wangan",
+        "mode": "once",
+        "kind": "wangan",
+        "cameraMode": 0,
+        "touch": "touch hidden",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      }
+    },
+    "car": {
+      "viewport": [
+        393,
+        873
+      ],
+      "canvas": [
+        393,
+        873
+      ],
+      "start": {
+        "x": 20,
+        "y": 800,
+        "w": 353,
+        "h": 52
+      },
+      "garage": {
+        "x": 8,
+        "y": 8,
+        "w": 377,
+        "h": 857
+      },
+      "scroll": {
+        "client": 692,
+        "scroll": 692
+      },
+      "buttons": [],
+      "huds": [],
+      "overlaps": [],
+      "quality": "low",
+      "info": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": false,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 0,
+        "y": 0,
+        "z": -80,
+        "yaw": -0.37601219569093075,
+        "cam": [
+          -4.9,
+          3.05,
+          -85.1
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "rx7",
+        "map": "wangan",
+        "mode": "once",
+        "kind": "wangan",
+        "cameraMode": 0,
+        "touch": "touch hidden",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      }
+    },
+    "settings": {
+      "viewport": [
+        393,
+        873
+      ],
+      "canvas": [
+        393,
+        873
+      ],
+      "start": {
+        "x": 20,
+        "y": 800,
+        "w": 353,
+        "h": 52
+      },
+      "garage": {
+        "x": 8,
+        "y": 8,
+        "w": 377,
+        "h": 857
+      },
+      "scroll": {
+        "client": 692,
+        "scroll": 692
+      },
+      "buttons": [],
+      "huds": [],
+      "overlaps": [],
+      "quality": "low",
+      "info": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": false,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 0,
+        "y": 0,
+        "z": -80,
+        "yaw": -0.37601219569093075,
+        "cam": [
+          -4.9,
+          3.05,
+          -85.1
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "rx7",
+        "map": "wangan",
+        "mode": "once",
+        "kind": "wangan",
+        "cameraMode": 0,
+        "touch": "touch hidden",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      }
+    },
+    "race": {
+      "viewport": [
+        393,
+        873
+      ],
+      "canvas": [
+        393,
+        873
+      ],
+      "start": null,
+      "garage": null,
+      "scroll": {
+        "client": 0,
+        "scroll": 0
+      },
+      "buttons": [
+        {
+          "name": "left",
+          "rect": {
+            "x": 8,
+            "y": 801.125,
+            "w": 62.875,
+            "h": 62.875
+          }
+        },
+        {
+          "name": "right",
+          "rect": {
+            "x": 77.875,
+            "y": 801.125,
+            "w": 62.875,
+            "h": 62.875
+          }
+        },
+        {
+          "name": "kick",
+          "rect": {
+            "x": 88,
+            "y": 696.125,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "name": "recover",
+          "rect": {
+            "x": 139,
+            "y": 696.125,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "name": "camera",
+          "rect": {
+            "x": 190,
+            "y": 696.125,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "name": "garage",
+          "rect": {
+            "x": 241,
+            "y": 696.125,
+            "w": 64,
+            "h": 46
+          }
+        },
+        {
+          "name": "handbrake",
+          "rect": {
+            "x": 252.25,
+            "y": 748.125,
+            "w": 132.75,
+            "h": 46
+          }
+        },
+        {
+          "name": "brake",
+          "rect": {
+            "x": 252.25,
+            "y": 801.125,
+            "w": 62.875,
+            "h": 62.875
+          }
+        },
+        {
+          "name": "gas",
+          "rect": {
+            "x": 322.125,
+            "y": 801.125,
+            "w": 62.875,
+            "h": 62.875
+          }
+        }
+      ],
+      "huds": [
+        {
+          "name": "panel",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "w": 114.6875,
+            "h": 82
+          }
+        },
+        {
+          "name": "panel event-panel",
+          "rect": {
+            "x": 127.6875,
+            "y": 8,
+            "w": 119.265625,
+            "h": 103
+          }
+        },
+        {
+          "name": "panel right",
+          "rect": {
+            "x": 251.953125,
+            "y": 8,
+            "w": 133.046875,
+            "h": 116.09375
+          }
+        },
+        {
+          "name": "race-info",
+          "rect": {
+            "x": 8,
+            "y": 130.09375,
+            "w": 75.015625,
+            "h": 28.796875
+          }
+        },
+        {
+          "name": "radar",
+          "rect": {
+            "x": 286.75,
+            "y": 130.09375,
+            "w": 98.25,
+            "h": 74.1875
+          }
+        },
+        {
+          "name": "drift-meter",
+          "rect": {
+            "x": 86.5,
+            "y": 631,
+            "w": 220,
+            "h": 37
+          }
+        }
+      ],
+      "overlaps": [],
+      "quality": "low",
+      "info": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 27.9810436500243,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.98,
+            "grip": 0.9999877908254394,
+            "radius": 0.332
+          },
+          {
+            "temp": 27.9810436500243,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.98,
+            "grip": 0.9999877908254394,
+            "radius": 0.332
+          },
+          {
+            "temp": 27.9810436500243,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.02,
+            "grip": 0.9999877908254394,
+            "radius": 0.332
+          },
+          {
+            "temp": 27.9810436500243,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.02,
+            "grip": 0.9999877908254394,
+            "radius": 0.332
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": true,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 0,
+        "y": 0,
+        "z": -80,
+        "yaw": -0.37601219569093075,
+        "cam": [
+          1.9829566643403427,
+          2.05,
+          -85.02273659147563
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "rx7",
+        "map": "wangan",
+        "mode": "once",
+        "kind": "wangan",
+        "cameraMode": 0,
+        "touch": "touch",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      }
+    },
+    "landscape_race": {
+      "viewport": [
+        844,
+        390
+      ],
+      "canvas": [
+        844,
+        390
+      ],
+      "start": null,
+      "garage": null,
+      "scroll": {
+        "client": 0,
+        "scroll": 0
+      },
+      "buttons": [
+        {
+          "name": "left",
+          "rect": {
+            "x": 8,
+            "y": 322.5,
+            "w": 58.5,
+            "h": 58.5
+          }
+        },
+        {
+          "name": "right",
+          "rect": {
+            "x": 73.5,
+            "y": 322.5,
+            "w": 58.5,
+            "h": 58.5
+          }
+        },
+        {
+          "name": "kick",
+          "rect": {
+            "x": 315,
+            "y": 335,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "name": "recover",
+          "rect": {
+            "x": 365,
+            "y": 335,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "name": "camera",
+          "rect": {
+            "x": 415,
+            "y": 335,
+            "w": 46,
+            "h": 46
+          }
+        },
+        {
+          "name": "garage",
+          "rect": {
+            "x": 465,
+            "y": 335,
+            "w": 64,
+            "h": 46
+          }
+        },
+        {
+          "name": "handbrake",
+          "rect": {
+            "x": 712,
+            "y": 269.5,
+            "w": 124,
+            "h": 46
+          }
+        },
+        {
+          "name": "brake",
+          "rect": {
+            "x": 712,
+            "y": 322.5,
+            "w": 58.5,
+            "h": 58.5
+          }
+        },
+        {
+          "name": "gas",
+          "rect": {
+            "x": 777.5,
+            "y": 322.5,
+            "w": 58.5,
+            "h": 58.5
+          }
+        }
+      ],
+      "huds": [
+        {
+          "name": "panel",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "w": 126,
+            "h": 77.5
+          }
+        },
+        {
+          "name": "panel event-panel",
+          "rect": {
+            "x": 139,
+            "y": 8,
+            "w": 136,
+            "h": 98.5
+          }
+        },
+        {
+          "name": "panel right",
+          "rect": {
+            "x": 698,
+            "y": 8,
+            "w": 138,
+            "h": 111.5
+          }
+        },
+        {
+          "name": "race-info",
+          "rect": {
+            "x": 8,
+            "y": 123.5,
+            "w": 75.015625,
+            "h": 28.796875
+          }
+        },
+        {
+          "name": "radar",
+          "rect": {
+            "x": 745,
+            "y": 123.5,
+            "w": 91,
+            "h": 68.75
+          }
+        },
+        {
+          "name": "drift-meter",
+          "rect": {
+            "x": 327,
+            "y": 287,
+            "w": 190,
+            "h": 37
+          }
+        }
+      ],
+      "overlaps": [],
+      "quality": "low",
+      "info": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 27.962177135849707,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.98,
+            "grip": 0.9999756395112253,
+            "radius": 0.332
+          },
+          {
+            "temp": 27.962177135849707,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.98,
+            "grip": 0.9999756395112253,
+            "radius": 0.332
+          },
+          {
+            "temp": 27.962177135849707,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.02,
+            "grip": 0.9999756395112253,
+            "radius": 0.332
+          },
+          {
+            "temp": 27.962177135849707,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.02,
+            "grip": 0.9999756395112253,
+            "radius": 0.332
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": true,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 0,
+        "y": 0,
+        "z": -80,
+        "yaw": -0.37601219569093075,
+        "cam": [
+          1.9829566643403427,
+          2.05,
+          -85.02273659147563
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "rx7",
+        "map": "wangan",
+        "mode": "once",
+        "kind": "wangan",
+        "cameraMode": 0,
+        "touch": "touch",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      }
+    },
+    "landscape_garage": {
+      "viewport": [
+        844,
+        390
+      ],
+      "canvas": [
+        844,
+        390
+      ],
+      "start": {
+        "x": 20,
+        "y": 317,
+        "w": 386,
+        "h": 52
+      },
+      "garage": {
+        "x": 8,
+        "y": 8,
+        "w": 410,
+        "h": 374
+      },
+      "scroll": {
+        "client": 209,
+        "scroll": 565
+      },
+      "buttons": [],
+      "huds": [],
+      "overlaps": [],
+      "quality": "low",
+      "info": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.332
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": false,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 0,
+        "y": 0,
+        "z": -80,
+        "yaw": -0.37601219569093075,
+        "cam": [
+          -4.9,
+          3.05,
+          -85.1
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "rx7",
+        "map": "wangan",
+        "mode": "once",
+        "kind": "wangan",
+        "cameraMode": 0,
+        "touch": "touch hidden",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      }
+    },
+    "small_garage": {
+      "viewport": [
+        320,
+        568
+      ],
+      "canvas": [
+        320,
+        568
+      ],
+      "start": {
+        "x": 20,
+        "y": 495,
+        "w": 280,
+        "h": 52
+      },
+      "garage": {
+        "x": 8,
+        "y": 8,
+        "w": 304,
+        "h": 552
+      },
+      "scroll": {
+        "client": 387,
+        "scroll": 806
+      },
+      "buttons": [],
+      "huds": [],
+      "overlaps": [],
+      "quality": "low",
+      "info": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.385
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.385
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.385
+          },
+          {
+            "temp": 28,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1,
+            "grip": 1,
+            "radius": 0.385
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": false,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 34,
+        "y": 2.9808216353961887,
+        "z": -80.4547894371314,
+        "yaw": 3.141592653589793,
+        "cam": [
+          29.1,
+          6.0308216353961885,
+          -85.55478943713139
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "s15",
+        "map": "touge",
+        "mode": "hairpins",
+        "kind": "touge",
+        "cameraMode": 0,
+        "touch": "touch hidden",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      }
+    },
+    "small_manual_race": {
+      "viewport": [
+        320,
+        568
+      ],
+      "canvas": [
+        320,
+        568
+      ],
+      "start": null,
+      "garage": null,
+      "scroll": {
+        "client": 0,
+        "scroll": 0
+      },
+      "buttons": [
+        {
+          "name": "left",
+          "rect": {
+            "x": 8,
+            "y": 503,
+            "w": 56,
+            "h": 56
+          }
+        },
+        {
+          "name": "right",
+          "rect": {
+            "x": 71,
+            "y": 503,
+            "w": 56,
+            "h": 56
+          }
+        },
+        {
+          "name": "down",
+          "rect": {
+            "x": 20.5,
+            "y": 349,
+            "w": 44,
+            "h": 46
+          }
+        },
+        {
+          "name": "up",
+          "rect": {
+            "x": 67.5,
+            "y": 349,
+            "w": 44,
+            "h": 46
+          }
+        },
+        {
+          "name": "kick",
+          "rect": {
+            "x": 114.5,
+            "y": 349,
+            "w": 44,
+            "h": 46
+          }
+        },
+        {
+          "name": "recover",
+          "rect": {
+            "x": 161.5,
+            "y": 349,
+            "w": 44,
+            "h": 46
+          }
+        },
+        {
+          "name": "camera",
+          "rect": {
+            "x": 208.5,
+            "y": 349,
+            "w": 44,
+            "h": 46
+          }
+        },
+        {
+          "name": "restart",
+          "rect": {
+            "x": 255.5,
+            "y": 349,
+            "w": 44,
+            "h": 46
+          }
+        },
+        {
+          "name": "garage",
+          "rect": {
+            "x": 131,
+            "y": 398,
+            "w": 58,
+            "h": 46
+          }
+        },
+        {
+          "name": "handbrake",
+          "rect": {
+            "x": 193,
+            "y": 450,
+            "w": 119,
+            "h": 46
+          }
+        },
+        {
+          "name": "brake",
+          "rect": {
+            "x": 193,
+            "y": 503,
+            "w": 56,
+            "h": 56
+          }
+        },
+        {
+          "name": "gas",
+          "rect": {
+            "x": 256,
+            "y": 503,
+            "w": 56,
+            "h": 56
+          }
+        }
+      ],
+      "huds": [
+        {
+          "name": "panel",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "w": 91.875,
+            "h": 80
+          }
+        },
+        {
+          "name": "panel event-panel",
+          "rect": {
+            "x": 104.875,
+            "y": 8,
+            "w": 95.546875,
+            "h": 89
+          }
+        },
+        {
+          "name": "panel right",
+          "rect": {
+            "x": 205.421875,
+            "y": 8,
+            "w": 106.578125,
+            "h": 114.09375
+          }
+        },
+        {
+          "name": "race-info",
+          "rect": {
+            "x": 8,
+            "y": 128.09375,
+            "w": 75.015625,
+            "h": 28.796875
+          }
+        },
+        {
+          "name": "radar",
+          "rect": {
+            "x": 229,
+            "y": 128.09375,
+            "w": 83,
+            "h": 62.75
+          }
+        },
+        {
+          "name": "drift-meter",
+          "rect": {
+            "x": 50,
+            "y": 286,
+            "w": 220,
+            "h": 37
+          }
+        }
+      ],
+      "overlaps": [],
+      "quality": "low",
+      "info": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 27.9810436500243,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.04,
+            "grip": 0.9999864086547344,
+            "radius": 0.385
+          },
+          {
+            "temp": 27.9810436500243,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.04,
+            "grip": 0.9999864086547344,
+            "radius": 0.385
+          },
+          {
+            "temp": 27.9810436500243,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.96,
+            "grip": 0.9999864086547344,
+            "radius": 0.385
+          },
+          {
+            "temp": 27.9810436500243,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.96,
+            "grip": 0.9999864086547344,
+            "radius": 0.385
+          }
+        ],
+        "roadPitch": -0.055124559258843006,
+        "roadRoll": 6.7577510773450265e-18,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": true,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 34,
+        "y": 2.9808216353961887,
+        "z": -80.4547894371314,
+        "yaw": 3.141592653589793,
+        "cam": [
+          34,
+          4.903175614573672,
+          -75.05478943713139
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "s15",
+        "map": "touge",
+        "mode": "hairpins",
+        "kind": "touge",
+        "cameraMode": 0,
+        "touch": "touch",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      }
+    },
+    "small_landscape_manual": {
+      "viewport": [
+        568,
+        320
+      ],
+      "canvas": [
+        568,
+        320
+      ],
+      "start": null,
+      "garage": null,
+      "scroll": {
+        "client": 0,
+        "scroll": 0
+      },
+      "buttons": [
+        {
+          "name": "left",
+          "rect": {
+            "x": 8,
+            "y": 255,
+            "w": 56,
+            "h": 56
+          }
+        },
+        {
+          "name": "right",
+          "rect": {
+            "x": 71,
+            "y": 255,
+            "w": 56,
+            "h": 56
+          }
+        },
+        {
+          "name": "down",
+          "rect": {
+            "x": 142,
+            "y": 219,
+            "w": 44,
+            "h": 44
+          }
+        },
+        {
+          "name": "up",
+          "rect": {
+            "x": 190,
+            "y": 219,
+            "w": 44,
+            "h": 44
+          }
+        },
+        {
+          "name": "kick",
+          "rect": {
+            "x": 238,
+            "y": 219,
+            "w": 44,
+            "h": 44
+          }
+        },
+        {
+          "name": "recover",
+          "rect": {
+            "x": 286,
+            "y": 219,
+            "w": 44,
+            "h": 44
+          }
+        },
+        {
+          "name": "camera",
+          "rect": {
+            "x": 334,
+            "y": 219,
+            "w": 44,
+            "h": 44
+          }
+        },
+        {
+          "name": "restart",
+          "rect": {
+            "x": 382,
+            "y": 219,
+            "w": 44,
+            "h": 44
+          }
+        },
+        {
+          "name": "garage",
+          "rect": {
+            "x": 255,
+            "y": 267,
+            "w": 58,
+            "h": 44
+          }
+        },
+        {
+          "name": "handbrake",
+          "rect": {
+            "x": 441,
+            "y": 202,
+            "w": 119,
+            "h": 46
+          }
+        },
+        {
+          "name": "brake",
+          "rect": {
+            "x": 441,
+            "y": 255,
+            "w": 56,
+            "h": 56
+          }
+        },
+        {
+          "name": "gas",
+          "rect": {
+            "x": 504,
+            "y": 255,
+            "w": 56,
+            "h": 56
+          }
+        }
+      ],
+      "huds": [
+        {
+          "name": "panel",
+          "rect": {
+            "x": 8,
+            "y": 8,
+            "w": 126,
+            "h": 77.5
+          }
+        },
+        {
+          "name": "panel event-panel",
+          "rect": {
+            "x": 139,
+            "y": 8,
+            "w": 136,
+            "h": 86.5
+          }
+        },
+        {
+          "name": "panel right",
+          "rect": {
+            "x": 422,
+            "y": 8,
+            "w": 138,
+            "h": 111.5
+          }
+        },
+        {
+          "name": "race-info",
+          "rect": {
+            "x": 8,
+            "y": 123.5,
+            "w": 75.015625,
+            "h": 28.796875
+          }
+        },
+        {
+          "name": "radar",
+          "rect": {
+            "x": 469,
+            "y": 123.5,
+            "w": 91,
+            "h": 68.75
+          }
+        },
+        {
+          "name": "drift-meter",
+          "rect": {
+            "x": 192,
+            "y": 200.25,
+            "w": 184,
+            "h": 37
+          }
+        }
+      ],
+      "overlaps": [
+        {
+          "a": "up",
+          "b": "drift-meter",
+          "area": 767
+        },
+        {
+          "a": "kick",
+          "b": "drift-meter",
+          "area": 803
+        },
+        {
+          "a": "recover",
+          "b": "drift-meter",
+          "area": 803
+        },
+        {
+          "a": "camera",
+          "b": "drift-meter",
+          "area": 767
+        }
+      ],
+      "quality": "low",
+      "info": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 27.962177135849707,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.04,
+            "grip": 0.9999728817200432,
+            "radius": 0.385
+          },
+          {
+            "temp": 27.962177135849707,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.04,
+            "grip": 0.9999728817200432,
+            "radius": 0.385
+          },
+          {
+            "temp": 27.962177135849707,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.96,
+            "grip": 0.9999728817200432,
+            "radius": 0.385
+          },
+          {
+            "temp": 27.962177135849707,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.96,
+            "grip": 0.9999728817200432,
+            "radius": 0.385
+          }
+        ],
+        "roadPitch": -0.05549598561747703,
+        "roadRoll": 6.8032844459371894e-18,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": true,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 34,
+        "y": 2.9808216353961887,
+        "z": -80.4547894371314,
+        "yaw": 3.141592653589793,
+        "cam": [
+          34,
+          4.825848634843712,
+          -75.05478943713139
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "s15",
+        "map": "touge",
+        "mode": "hairpins",
+        "kind": "touge",
+        "cameraMode": 0,
+        "touch": "touch",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      }
+    }
+  },
+  "errors": []
+}

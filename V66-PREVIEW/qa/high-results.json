@@ -1,0 +1,165 @@
+{
+  "results": {
+    "wet": {
+      "race": {
+        "boost": 0,
+        "frontShare": 0,
+        "kick": 0,
+        "throttle": 0,
+        "gear": 1,
+        "rpm": 950,
+        "wet": false,
+        "roll": 0,
+        "pitch": 0,
+        "damage": 0,
+        "burnout": false,
+        "tyres": [
+          {
+            "temp": 27.973486252280974,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.98,
+            "grip": 0.9999829233489267,
+            "radius": 0.332
+          },
+          {
+            "temp": 27.973486252280974,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 0.98,
+            "grip": 0.9999829233489267,
+            "radius": 0.332
+          },
+          {
+            "temp": 27.973486252280974,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.02,
+            "grip": 0.9999829233489267,
+            "radius": 0.332
+          },
+          {
+            "temp": 27.973486252280974,
+            "wear": 0,
+            "travel": 0,
+            "velocity": 0,
+            "omega": 0,
+            "slip": 0,
+            "load": 1.02,
+            "grip": 0.9999829233489267,
+            "radius": 0.332
+          }
+        ],
+        "roadPitch": 0,
+        "roadRoll": 0,
+        "rearSpin": 0,
+        "rearLocked": false,
+        "playing": true,
+        "finished": false,
+        "speed": 0,
+        "slip": 0,
+        "x": 0,
+        "y": 0,
+        "z": -80,
+        "yaw": -0.37601219569093075,
+        "cam": [
+          2.8091886078154853,
+          2.55,
+          -87.11554350459048
+        ],
+        "cameraNear": 0.1,
+        "lookingBack": false,
+        "score": 0,
+        "event": {
+          "progress": 0,
+          "clips": 0,
+          "lastClip": 0,
+          "finished": false,
+          "armed": false,
+          "lap": 1,
+          "infinite": false,
+          "lapJustCompleted": false
+        },
+        "car": "rx7",
+        "map": "wangan",
+        "mode": "once",
+        "kind": "wangan",
+        "cameraMode": 0,
+        "touch": "touch hidden",
+        "room": "",
+        "host": false,
+        "peers": 0,
+        "remotes": [],
+        "roster": []
+      },
+      "reflection": {
+        "captures": 1,
+        "width": 640,
+        "height": 360,
+        "active": 1,
+        "wetness": 0.94,
+        "hiddenCount": 1,
+        "eye": [
+          2.8091886078154853,
+          -2.4639999999999995,
+          -87.11554350459048
+        ],
+        "plane": [
+          0,
+          1,
+          -0.0
+        ],
+        "planeConstant": -0.043
+      },
+      "bloom": {
+        "width": 480,
+        "height": 270,
+        "wide": true,
+        "passes": 6,
+        "threshold": 1.13,
+        "strength": 0.66,
+        "enabled": true
+      },
+      "volume": {
+        "width": 576,
+        "height": 324,
+        "lamps": 14,
+        "distance": 145,
+        "shadowSamples": 3,
+        "sourceCount": 42,
+        "active": 8,
+        "resolveWidth": 960,
+        "resolveHeight": 540,
+        "passes": 3,
+        "map": "wangan",
+        "humidity": 0.94,
+        "hdr": true
+      },
+      "grade": {
+        "map": "wangan",
+        "contrast": 0.255,
+        "shadow": 0.28,
+        "shoulder": 0.058,
+        "strength": 1,
+        "additionalPasses": 0
+      },
+      "canvas": [
+        960,
+        540
+      ]
+    }
+  },
+  "errors": [
+    "warning [.WebGL-0x3414003bd400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels"
+  ],
+  "failed": []
+}

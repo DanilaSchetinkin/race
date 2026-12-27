@@ -148,10 +148,11 @@ export function createContactAO(camera) {
     render(renderer,write,read,dt,mask);
   };
   pass.setSize=(w,h)=>pass.uniforms.resolution.value.set(w,h);
-  pass.setQuality=name=>{const high=name==="high";pass.uniforms.aoTaps.value=high?8:4;pass.uniforms.reflectionSteps.value=high?16:8;pass.uniforms.intensity.value=high?.18:.14;};
-  pass.setRoad=(world,state,wet,weatherBlend)=>{
+  pass.setQuality=name=>{pass.v7High=name==="high";const high=name==="high";pass.uniforms.aoTaps.value=high?8:4;pass.uniforms.reflectionSteps.value=high?16:8;pass.uniforms.intensity.value=high?.18:.14;};
+  pass.setRoad=(world,state,wet,weatherBlend,planarStrength=0,wanganWet=.50)=>{
     const u=pass.uniforms;
-    u.reflectionWet.value=world?.kind==='touge'?(weatherBlend??(wet?1:0)):world?.kind==='wangan'?.50:0;
+    u.reflectionWet.value=world?.kind==='touge'?(weatherBlend??(wet?1:0)):world?.kind==='wangan'?wanganWet:0;
+    u.reflectionWet.value*=1.-(pass.v7High?.90:1)*T.MathUtils.clamp(planarStrength,0,1);
     if(!pass.enabled||u.reflectionWet.value<.005||!state||!world.nearest||!world.samples?.length)return;
     const hit=world.nearest(state.x,state.z,state.y||0);
     const p=hit.sample.point,t=hit.sample.tangent,n=hit.sample.normal;

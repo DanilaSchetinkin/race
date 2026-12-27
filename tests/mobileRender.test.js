@@ -23,14 +23,7 @@ test("mobile render pixels remain inside per-tier cap for portrait, rotated, and
     const viewport={innerWidth:w,innerHeight:h,devicePixelRatio:3},ratio=renderPixelRatio(name,viewport,true),b=MOBILE_RENDER_BUDGET[name];
     assert.ok(ratio<=b.pixelRatio&&w*h*ratio*ratio<=b.maxPixels+1);
   }
-});
-test("desktop keeps native 1080p on high and bounds high-DPI framebuffers",()=>{
-  for(const [name,ratio] of [["low",1],["medium",1.5],["high",2]])assert.equal(renderPixelRatio(name,{innerWidth:960,innerHeight:540,devicePixelRatio:3},false),ratio);
-  for(const [name,width] of [["low",1600],["medium",1920],["high",2560]]){
-    const ratio=renderPixelRatio(name,{innerWidth:1920,innerHeight:1080,devicePixelRatio:2},false);
-    assert.equal(1920*ratio,width);
-  }
-  assert.equal(renderPixelRatio("high",{innerWidth:1920,innerHeight:1080,devicePixelRatio:1},false),1);
+  for(const [name,ratio] of [["low",1],["medium",1.5],["high",2]])assert.equal(renderPixelRatio(name,{innerWidth:1920,innerHeight:1080,devicePixelRatio:3},false),ratio);
   assert.equal(renderPixelRatio("high",{innerWidth:1280,innerHeight:720,devicePixelRatio:1},false),1);
 });
 test("missing HDR color-buffer support avoids generating float environment and bloom",async()=>{

@@ -1,3 +1,5 @@
+import {registerVolumetricLamp} from './volumetricLight.js';
+import {lampHalo} from './nightBloom.js';
 import { addCones } from "./clipMarkers.js";
 import { addNightSky } from "./night.js";
 ﻿import { reach } from "./contact.js";
@@ -284,9 +286,10 @@ function addShoulders(scene, samples, roadHalf) {
 
 function addRoadsideLamps(scene,samples,roadHalf){
   const poleMat=new THREE.MeshStandardMaterial({color:0x9ca5a5,metalness:.35,roughness:.46});
-  const lampMat=[new THREE.MeshStandardMaterial({color:0xffe6c6,emissive:0xffd5a5,emissiveIntensity:1.55,roughness:.35}),
-    new THREE.MeshStandardMaterial({color:0xd9e4ed,emissive:0xdbedff,emissiveIntensity:1.72,roughness:.35})];
-  const stems=[],arms=[],heads=[[],[]],up=new THREE.Vector3(0,1,0);
+  const casingMat=new THREE.MeshStandardMaterial({color:0x536069,metalness:.4,roughness:.50});
+  const lampMat=[new THREE.MeshBasicMaterial({color:new THREE.Color(3.75,2.54,1.37)}),
+    new THREE.MeshBasicMaterial({color:new THREE.Color(3.35,3.75,4.0)})];
+  const stems=[],arms=[],heads=[[],[]],cores=[[],[]],up=new THREE.Vector3(0,1,0);
   const beam=(a,b,w)=>{const d=b.clone().sub(a),p=a.clone().lerp(b,.5);
     return {x:p.x,y:p.y,z:p.z,w,h:d.length(),d:w,quat:new THREE.Quaternion().setFromUnitVectors(up,d.normalize())};};
   for(let i=7;i<samples.length;i+=9){
@@ -300,8 +303,13 @@ function addRoadsideLamps(scene,samples,roadHalf){
     const arm=pole.clone().addScaledVector(sample.normal,-side*1.72).add(new THREE.Vector3(0,.35,0));
     stems.push(beam(base,pole,.17));arms.push(beam(pole,arm,.105));
     heads[high?1:0].push({x:arm.x,y:arm.y-.045,z:arm.z,w:.50,h:.15,d:.88,yaw:Math.atan2(sample.tangent.x,sample.tangent.z)});
+    cores[high?1:0].push({x:arm.x,y:arm.y-.13,z:arm.z,w:.40,h:.026,d:.73,yaw:Math.atan2(sample.tangent.x,sample.tangent.z)});
+    lampHalo(scene,arm.clone().add(new THREE.Vector3(0,-.17,0)),high?0xd4e7ff:0xffdbac,1.55,.18);
+    const beamOrigin=arm.clone().add(new THREE.Vector3(0,-.17,0));
+    const beamAim=sample.point.clone().addScaledVector(sample.normal,side*3.4).add(new THREE.Vector3(0,.14,0));
+    registerVolumetricLamp(scene,beamOrigin,beamAim,high?0xd4e7ff:0xffdbac,{spread:high?.56:.66,power:high?.110:.125});
     if(i%18===7){
-      const light=new THREE.SpotLight(high?0xd4e7ff:0xffdbac,high?105:82,29,.83,.62,2);
+      const light=new THREE.SpotLight(high?0xd4e7ff:0xffdbac,high?119:96,29,.83,.62,2);
       light.position.copy(arm);light.position.y-=.11;
       light.name="wangan-street-lamp";
       // Modern shielded street optics throw light down and across the
@@ -313,7 +321,7 @@ function addRoadsideLamps(scene,samples,roadHalf){
   const tube=new THREE.CylinderGeometry(.42,.54,1,8);
   wanganBatch(scene,"Wangan · lighting poles",poleMat,tube,stems,true);
   wanganBatch(scene,"Wangan · lighting outreach",poleMat,tube,arms);
-  for(let i=0;i<2;i++)wanganBatch(scene,"Wangan · streetlight optics "+i,lampMat[i],new THREE.BoxGeometry(),heads[i]);
+  for(let i=0;i<2;i++){wanganBatch(scene,"Wangan · shielded streetlight casing "+i,casingMat,new THREE.BoxGeometry(),heads[i]);wanganBatch(scene,"Wangan · bright streetlight diffuser "+i,lampMat[i],new THREE.BoxGeometry(),cores[i]);}
 }
 
 function addRoadsideReflectors(scene, samples, roadHalf) {
@@ -437,8 +445,8 @@ function makeDrive(samples, roadHalf) {
 }
 
 function addNightLights(scene, samples) {
-  scene.add(new THREE.HemisphereLight(0xb2c9e6, 0x29302e, .89));
-  const moon = new THREE.DirectionalLight(0xd1dcec, 0.51);
+  scene.add(new THREE.HemisphereLight(0xb2c9e6, 0x29302e, .73));
+  const moon = new THREE.DirectionalLight(0xd1dcec, 0.43);
   moon.position.set(-60, 70, 30);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);

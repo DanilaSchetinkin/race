@@ -1,3 +1,4 @@
+import {protectResource} from './resourcesV7.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -29,17 +30,17 @@ function pattern(kind){
   const i=4*(y*n+x),f=Math.round(T.MathUtils.clamp(c,0,1)*255),d=Math.round(T.MathUtils.clamp(h,0,1)*255);a.set([f,f,f,255],i);b.set([d,d,d,255],i);
  }
  const tex=(p,space)=>{const t=new T.DataTexture(p,n,n,T.RGBAFormat);t.colorSpace=space;t.wrapS=t.wrapT=T.RepeatWrapping;t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=4;t.needsUpdate=true;return t;};
- const out={base:tex(a,T.SRGBColorSpace),height:tex(b,T.NoColorSpace)};maps.set(kind,out);return out;
+ const out={base:tex(a,T.SRGBColorSpace),height:tex(b,T.NoColorSpace)};protectResource(out.base);protectResource(out.height);maps.set(kind,out);return out;
 }
 function mat(color,kind='vinyl',rough=.79,metal=0){
  const k=[color,kind,rough,metal].join(':');if(mats.has(k))return mats.get(k);
  const p=pattern(kind);const m=new T.MeshStandardMaterial({color,map:p.base,bumpMap:p.height,bumpScale:kind==='wood'?.00045:kind==='cloth'||kind==='retro'?.0009:.00065,roughness:rough,metalness:metal,side:T.DoubleSide});
- mats.set(k,m);return m;
+ mats.set(k,protectResource(m));return m;
 }
 function mesh(g,geo,material,name,x=0,y=0,z=0){const o=new T.Mesh(geo,material);o.name=name;o.position.set(x,y,z);o.receiveShadow=true;g.add(o);return o;}
 function box(g,m,name,x,y,z,w,h,d,r=.005){
  const k=[w,h,d,r].join(':');if(!geos.has(k))geos.set(k,new RoundedBoxGeometry(w,h,d,3,Math.min(r,w*.24,h*.24,d*.24)));
- return mesh(g,geos.get(k),m,name,x,y,z);
+ return mesh(g,protectResource(geos.get(k)),m,name,x,y,z);
 }
 function tube(g,m,name,pts,r=.0013){return mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p))),Math.max(10,pts.length*5),r,6,false),m,name);}
 

@@ -51,16 +51,16 @@ export function createRearMirror(renderer,scene){
   const pane=new T.Mesh(createMirrorAperture(),new T.MeshBasicMaterial({map:target.texture,color:0xffffff,side:T.FrontSide}));
   pane.name='Rear-view mirror calibrated insert';pane.visible=false;pane.frustumCulled=false;pane.castShadow=false;pane.receiveShadow=false;
   let previous=-Infinity,previousQuality;
-  function update(chassis,now,quality,eye){
+  function update(chassis,now,quality,eye,permit=()=>true){
     pane.visible=false;
-    if(!chassis)return;
+    if(!chassis){pane.removeFromParent();previous=-Infinity;return;}
     if(quality!==previousQuality){
       previousQuality=quality;const w=mobile?(quality==='high'?384:quality==='medium'?256:192):(quality==='high'?768:quality==='medium'?512:256);
       target.setSize(w,Math.round(w/MIRROR_ASPECT));previous=-Infinity;
     }
     if(pane.parent!==chassis){chassis.add(pane);previous=-Infinity;}
     const interval=mobile?(quality==='high'?170:quality==='medium'?290:500):(quality==='high'?50:quality==='medium'?90:200);
-    if(now-previous>=interval){
+    if(now-previous>=interval&&permit(!Number.isFinite(previous))){
       previous=now;chassis.updateWorldMatrix(true,false);
       // Behind the rear bumper of all four cars; centered on the car, not
       // the offset driver's eye. Its view points strictly back in chassis -Z.
@@ -71,7 +71,7 @@ export function createRearMirror(renderer,scene){
       try{renderer.shadowMap.autoUpdate=false;renderer.setRenderTarget(target);renderer.render(scene,rear);}
       finally{renderer.setRenderTarget(old);renderer.shadowMap.autoUpdate=shadows;}
     }
-    pane.visible=true;
+    pane.visible=Number.isFinite(previous);
   }
   // Lens shaders use bottom-left UV coordinates, like the WebGL target. A
   // precise projected bounding box prevents rain refraction on cabin glass.

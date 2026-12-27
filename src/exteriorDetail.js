@@ -1,3 +1,4 @@
+import {protectResource} from './resourcesV7.js';
 import * as T from 'three';
 
 // Procedural non-branded surface references. Every texture is local; no new
@@ -52,7 +53,7 @@ function texture(kind) {
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.magFilter=T.LinearFilter; map.minFilter=T.LinearMipmapLinearFilter; map.generateMipmaps=true;
   map.anisotropy=4; map.needsUpdate=true;
-  maps.set(kind,map); return map;
+  maps.set(kind,protectResource(map)); return map;
 }
 
 export function paintSurface(original, glass=false, id='') {
@@ -100,7 +101,7 @@ export function tireSurface(material, strong=false, id="") {
   return material;
 }
 export function carbonSurface(material) {
-  material.color.setHex(0x22262a); material.metalness=.13; material.roughness=.44;
+  material.color.setHex(0x22262a); material.metalness=.10; material.roughness=.38;
   if(!material.normalMap && !material.bumpMap) {material.bumpMap=texture('carbon');material.bumpScale=.00085;}
   return material;
 }
@@ -109,8 +110,8 @@ export function rotorSurface(material, id='', lathe=false) {
   const active=['s15','aoyama','rx7','kaze'].includes(id);
   if(active){
     // Steel is a conductor; neither bright chrome nor rough grey plastic.
-    material.color.setHex(0x92908b);material.metalness=.92;material.roughness=.39;
-    material.envMapIntensity=.92;
+    material.color.setHex(0x92908b);material.metalness=.92;material.roughness=.36;
+    material.envMapIntensity=.94;
   }
   if(!material.normalMap && !material.bumpMap){material.bumpMap=texture(active&&lathe?'rotor-lathe':'rotor');material.bumpScale=active?.00075:.0015;}
   return material;
@@ -150,7 +151,7 @@ export function sidewallTexture(id) {
     for(let k=0;k<8;k++){g.beginPath();g.moveTo(-15+k*4,-225);g.lineTo(-14+k*4,-236);g.stroke();}g.restore();
   }
   const result=new T.CanvasTexture(c); result.colorSpace=T.SRGBColorSpace;
-  result.anisotropy=4; maps.set(key,result);return result;
+  result.anisotropy=4; maps.set(key,protectResource(result));return result;
 }
 
 // Imported S15 meshes deliberately omit UVs. Create local coordinates only

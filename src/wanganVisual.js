@@ -1,3 +1,6 @@
+import {staticSectors} from './sectorBatchV7.js';
+import {injectPlanarRoad,syncPlanarRoad} from './planarRoad.js';
+import {makeWearUniform, roadWearGLSL, asphaltWearGLSL} from './pbrWearV62.js';
 import * as T from "three";
 import { randomStream } from "./random.js";
 import { roadFinish } from "./trackDetail.js";
@@ -10,6 +13,11 @@ const vec=(x,y,z)=>new T.Vector3(x,y,z);
 
 export function wanganBatch(scene,name,material,geometry,spots,shadow=false) {
   if(!spots.length)return null;
+  if(spots.length>=850&&!material.transparent&&/Wangan district|Wangan port · container|Wangan city/i.test(name)&&/mullion|grille|frame|locking gear|window|facade/i.test(name)&&!/moving|working|aviation/i.test(name)){
+    const pivot=new T.Object3D(),matrices=[],colors=[];
+    for(const s of spots){pivot.position.set(s.x,s.y,s.z);pivot.scale.set(s.w??1,s.h??1,s.d??1);if(s.quat)pivot.quaternion.copy(s.quat);else pivot.rotation.set(s.rx??0,s.yaw??0,s.rz??0,"YXZ");pivot.updateMatrix();matrices.push(pivot.matrix.clone());colors.push(s.color===undefined?null:new T.Color(s.color));}
+    return staticSectors(scene,geometry,material,matrices,colors,name,{receive:shadow,cell:78,lowDistance:/mullion|grille|frame|locking gear|trim/i.test(name)?72:0})[0];
+  }
   const mesh=new T.InstancedMesh(geometry,material,spots.length);
   const pivot=new T.Object3D();
   const color=new T.Color();
@@ -77,8 +85,11 @@ export function finishWanganRoad(road,roadHalf) {
   road.name="wangan-asphalt";
   const m=road.material;
   m.color.setHex(0xcfd4d8);
-  const wet={value:.54},scanned={value:0};
-  m.normalScale.set(.50,.50);
+  const wet={value:.86},scanned={value:0};
+  const uv=road.geometry.attributes.uv,lapLength=uv.getY(uv.count-1)*3.5;
+  m.normalScale.set(.66,.66);
+  const wear62=makeWearUniform(m,"road-wear.png");
+  m.customProgramCacheKey=()=>"wangan-road-planar-v63";
   if(typeof window!=="undefined"){
     const loader=new T.TextureLoader().setPath(import.meta.env.BASE_URL+"pass/");
     Promise.allSettled(["diff","nor_gl","rough"].map(type=>loader.loadAsync("asphalt_01_"+type+"_1k.jpg"))).then(results=>{
@@ -92,24 +103,24 @@ export function finishWanganRoad(road,roadHalf) {
         tex.anisotropy=8;tex.repeat.set(roadHalf*2/3.5,1);
         m[key]?.dispose();m[key]=tex;
       });
-      m.normalScale.setScalar(.62);scanned.value=1;
+      m.normalScale.setScalar(.77);scanned.value=1;m.needsUpdate=true;
     });
   }
   const lampPositions=Array.from({length:9},()=>new T.Vector3(0,-100,0));
   const lampColors=Array.from({length:9},()=>new T.Color(0));
   const sites=[];
   m.onBeforeCompile=shader=>{
-    shader.uniforms.street={value:lampPositions};shader.uniforms.streetTint={value:lampColors};shader.uniforms.wet=wet;shader.uniforms.scanned=scanned;
+    shader.uniforms.street={value:lampPositions};shader.uniforms.streetTint={value:lampColors};shader.uniforms.wet=wet;shader.uniforms.scanned=scanned;shader.uniforms.v62RoadWear=wear62;shader.uniforms.wanganLength63={value:lapLength};
     shader.vertexShader="attribute float curveTightness;varying vec2 vRoad; varying float vCurve;\n"+shader.vertexShader
       .replace("#include <begin_vertex>","#include <begin_vertex>\n vRoad=uv; vCurve=curveTightness;");
     shader.fragmentShader=`
       varying vec2 vRoad;
       varying float vCurve;
-      uniform float wet,scanned;
+      uniform float wet,scanned,wanganLength63;
       uniform vec3 street[9];
       uniform vec3 streetTint[9];
       float linePaint(float x,float w,float aa){return 1.-smoothstep(w-aa,w+aa,abs(x));}
-    `+shader.fragmentShader
+    `+roadWearGLSL+shader.fragmentShader
       .replace("#include <roughnessmap_fragment>",`
         float x=(vRoad.x-.5)*${roadHalf*2}.;
         float z=vRoad.y*3.5;
@@ -126,7 +137,21 @@ export function finishWanganRoad(road,roadHalf) {
         float curve=smoothstep(.15,.26,vCurve);
         float oxide=curve*(1.-smoothstep(6.7,7.2,abs(x)));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.052,.033)*(.62+.52*grain),oxide*.90);
-        diffuseColor.rgb*=mix(1.,.66+.22*dampPatch,wet);
+        // Irregular basins, wheel ruts and gutters gather a shallow water
+        // film. Large puddles retain a calm core, not a road-wide mirror.
+        float basin63=puddleNoise63(vec2(x*.47,z*.195)+vec2(4.5,2.1));
+        float fine63=puddleNoise63(vec2(x*1.35,z*.46)+vec2(8.7,1.3));
+        float gutter63=1.-smoothstep(.20,1.05,7.8-abs(x));
+        float poolSignal63=basin63*.68+fine63*.22+wheelWear*.12+gutter63*.12;
+        // The low intersection at the start has a broad, shallow depression.
+        // This is tied to arc metres, not to the moving car. Wrap the start
+        // seam so the same puddle extends continuously behind the start line.
+        float seamMetres63=min(z,max(0.,wanganLength63-z));
+        float lowSpot63=1.-smoothstep(.72,1.07,length(vec2((x+.48+.23*sin(seamMetres63*.6))/2.95,(seamMetres63-1.1)/7.6)));
+        lowSpot63*=.91+.09*fine63;
+        float deep63=max(smoothstep(.49,.77,poolSignal63),lowSpot63);
+        float waterMask63=wet*max(.15+.85*smoothstep(.27,.62,poolSignal63),lowSpot63);
+        diffuseColor.rgb*=mix(1.,.74-.18*deep63+.12*dampPatch,waterMask63);
         float edge=linePaint(abs(x)-7.62,.075,aa);
         float mid=linePaint(x-.10,.05,aa)+linePaint(x+.10,.05,aa);
         float broken=linePaint(abs(x)-3.9,.065,aa) * linePaint(mod(z+5.,10.)-5.,2.15,aaZ);
@@ -137,7 +162,11 @@ export function finishWanganRoad(road,roadHalf) {
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.68,.62),white*chip*(.63+.24*grain));
         float patchJoint=linePaint(mod(z+16.,32.)-16.,.014,aaZ)*.27;
         diffuseColor.rgb*=1.-patchJoint;
-        float roughnessFactor=mix(.56+.29*grain-.06*wheelWear,.235+.29*dampPatch-.027*wheelWear,wet);
+        float roughnessFactor=mix(.56+.29*grain-.06*wheelWear,mix(.42+.22*dampPatch,.12+.065*grain,deep63),waterMask63);
+        ${asphaltWearGLSL("vec2(x,z)+vec2(2.9,7.1)","wet",".86")}
+      `)
+      .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+        normal=roadWearNormal62(-vViewPosition,normal,-wear62.r);
       `)
       .replace("#include <opaque_fragment>",`
         outgoingLight+=vec3(.012,.014,.013)*white;
@@ -150,11 +179,13 @@ export function finishWanganRoad(road,roadHalf) {
             float streak=exp(-dot(err.xz,err.xz)*131.-err.y*err.y*5.2);
             // Colour comes from actual fixture and sign positions, so moving
             // camera rays slide naturally across broad damp aggregate patches.
-            outgoingLight+=streetTint[i]*streak*smoothWater*wet*.47/(1.+.0065*dot(delta,delta));
+            outgoingLight+=streetTint[i]*streak*smoothWater*waterMask63*.47*(1.-.52*roadPlanarStrength)/(1.+.0065*dot(delta,delta));
           }
         }
+        outgoingLight=planarRoadLight63(outgoingLight,vec2(x,z),waterMask63,deep63,white,grain,1.-clamp(dot(nonPerturbedNormal,normalize(vViewPosition)),0.,1.));
         #include <opaque_fragment>
       `);
+    injectPlanarRoad(shader);
   };
   road.onBeforeRender=(_,scene,camera)=>{
     if(!sites.length)scene.traverse(o=>{
@@ -162,7 +193,7 @@ export function finishWanganRoad(road,roadHalf) {
     });
     sites.sort((a,b)=>a.position.distanceToSquared(camera.position)-b.position.distanceToSquared(camera.position));
     lampPositions.forEach((v,i)=>{if(sites[i]){v.copy(sites[i].position);lampColors[i].copy(sites[i].color);}else lampColors[i].setHex(0);});
-    wet.value=m.userData.wet===undefined?.54:(m.userData.wet?1:0);
+    wet.value=scene.userData.wanganWetness??.86;syncPlanarRoad(scene,camera);
   };
 }
 

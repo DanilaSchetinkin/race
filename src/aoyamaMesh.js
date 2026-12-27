@@ -1,3 +1,4 @@
+import {protectTree,protectResource} from './resourcesV7.js';
 import * as THREE from "three";
 import { loadModel } from "./loadModel.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -44,7 +45,7 @@ function paintFor(name) {
   if (paintCache.has(kind)) return paintCache.get(kind);
   let material;
   if(kind==="dark-trim" || kind==="cabin") {
-    material=new THREE.MeshStandardMaterial({color:kind==="cabin"?0x202327:0x15191e,metalness:.03,roughness:kind==="cabin"?.91:.68});
+    material=new THREE.MeshStandardMaterial({color:kind==="cabin"?0x202327:0x101419,metalness:.03,roughness:kind==="cabin"?.91:.78});
   } else if (kind==="exhaust") {
     material=new THREE.MeshStandardMaterial({color:0x797875,metalness:.87,roughness:.36});
   } else if (kind==="machined") {
@@ -87,7 +88,7 @@ function paintFor(name) {
   if(kind==="glass") material=lacquer(material,true);
   if(kind==="body") material=paintSurface(material,false,"aoyama");
   material.name = kind;
-  paintCache.set(kind, material);
+  paintCache.set(kind, protectResource(material));
   return material;
 }
 
@@ -236,7 +237,7 @@ export async function loadAoyamaMesh() {
       throw error;
     });
   }
-  const template = await templatePromise;
+  const template = protectTree(await templatePromise);
   const visual = template.clone(true);
   const group = new THREE.Group();
   group.add(visual);

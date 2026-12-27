@@ -1,3 +1,4 @@
+import {protectTree} from './resourcesV7.js';
 import * as T from "three";
 import { loadModel } from "./loadModel.js";
 
@@ -7,13 +8,13 @@ import { bindCockpit } from "./s15Mesh.js";
 import { enhanceCockpit } from "./cockpitRealism.js";
 import { fitWheels, lacquer, optic } from "./finishes.js";
 import { carbonSurface, sealSurface, fitRearRegistration, ensureExteriorUV, softenPaintNormals } from "./exteriorDetail.js";
-import { coatVehiclePanel, exteriorGlazing, addCabinSilhouette, reliefLens, partitionSmokedGlass, upgradeKazeLensSet, fitWindowGaskets } from "./exteriorV3.js";
+import { coatVehiclePanel, exteriorGlazing, addCabinSilhouette, reliefLens, partitionSmokedGlass, upgradeKazeLensSet, fitWindowGaskets, recessedGrille, rx7GrilleDetail } from "./exteriorV3.js";
 
 const base = import.meta.env.BASE_URL + "models/fleet/";
 const assets = new Map();
 async function asset(name) {
   if (!assets.has(name)) assets.set(name, loadModel(base + name + ".glb")
-    .then(g => g.scene).catch(e => { assets.delete(name); throw e; }));
+    .then(g => protectTree(g.scene)).catch(e => { assets.delete(name); throw e; }));
   return (await assets.get(name)).clone(true);
 }
 
@@ -89,10 +90,12 @@ export async function loadFleetCar(spec) {
     if(n==="tepian" || (id==="soryu"&&n==="Material.002") || (id==="kaze"&&n==="Material.013")) sealSurface(m);
     if(/spoiler/i.test(p) || (id==="rx7"&&n==="Material.006")) {
       ensureExteriorUV(o); carbonSurface(m);
+      if(id==="rx7"){recessedGrille(m);m.roughness=.66;rx7GrilleDetail(o,group,spec);}
     }
     if(id==="guren"&&(n==="Grey"||n==="Black")){m.roughness=n==="Black"?.78:.58;m.metalness=.06;}
     if(id==="kurogane"&&n==="Material"&&!/spoiler/i.test(p)){m.roughness=.50;m.metalness=.15;}
     if(id==="soryu"&&n==="Material.004"){m.roughness=.55;m.metalness=.23;}
+    if(id==="kaze"&&n==="Material.002"){m.roughness=.72;m.metalness=.045;}
     if(id==="kaze"&&n==="Material.007"){m.roughness=.22;m.metalness=.14;}
 
     if(id==="rx7"&&n==="Material.016"){

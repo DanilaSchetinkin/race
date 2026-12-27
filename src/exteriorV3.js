@@ -1,3 +1,4 @@
+import {makeWearUniform} from './pbrWearV62.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -20,11 +21,11 @@ function localFinishCoordinates(mesh, root, spec) {
 // pigment is less metal-rich than AOYAMA silver-blue. Night's dark paint has
 // a broader clearcoat lobe so low-poly donor folds don't become chrome.
 export const vehicleSurfaceProfile = Object.freeze({
-  kaze:Object.freeze({roughness:.43,metalness:.055,clearcoat:.77,clearcoatRoughness:.22,envMapIntensity:1.04,specularIntensity:.90,ior:1.47}),
-  rx7:Object.freeze({roughness:.36,metalness:.26,clearcoat:.89,clearcoatRoughness:.18,envMapIntensity:1.07,specularIntensity:.92,ior:1.47}),
-  aoyama:Object.freeze({roughness:.32,metalness:.43,clearcoat:.91,clearcoatRoughness:.16,envMapIntensity:1.10,specularIntensity:.91,ior:1.48}),
-  s15:Object.freeze({roughness:.34,metalness:.35,clearcoat:.91,clearcoatRoughness:.17,envMapIntensity:1.08,specularIntensity:.91,ior:1.48}),
-  's15-night':Object.freeze({roughness:.43,metalness:.19,clearcoat:.84,clearcoatRoughness:.24,envMapIntensity:.97,specularIntensity:.87,ior:1.47})
+  kaze:Object.freeze({roughness:.38,metalness:.055,clearcoat:.88,clearcoatRoughness:.16,envMapIntensity:1.04,specularIntensity:.90,ior:1.47}),
+  rx7:Object.freeze({roughness:.30,metalness:.26,clearcoat:.97,clearcoatRoughness:.115,envMapIntensity:1.07,specularIntensity:.92,ior:1.47}),
+  aoyama:Object.freeze({roughness:.28,metalness:.43,clearcoat:.95,clearcoatRoughness:.125,envMapIntensity:1.10,specularIntensity:.91,ior:1.48}),
+  s15:Object.freeze({roughness:.30,metalness:.35,clearcoat:.96,clearcoatRoughness:.125,envMapIntensity:1.08,specularIntensity:.91,ior:1.48}),
+  's15-night':Object.freeze({roughness:.38,metalness:.19,clearcoat:.90,clearcoatRoughness:.185,envMapIntensity:.97,specularIntensity:.87,ior:1.47})
 });
 export function surfaceWeather(scene,uiWet=false) {
   // The actual weather renderer eases weatherBlend rather than popping
@@ -47,12 +48,13 @@ export function coatVehiclePanel(mesh,root,spec) {
     const rain=typeof document!=='undefined'&&document.getElementById('rain')?.value==='wet';
     wetness.value=surfaceWeather(scene,rain);
   };
-  m.customProgramCacheKey=()=> 'drift-paint-v6';
+  const scratch62=makeWearUniform(m,'clearcoat-micro.png');
+  m.customProgramCacheKey=()=> 'drift-paint-v62';
   m.onBeforeCompile=shader=>{
-    shader.uniforms.exteriorWet=wetness;
+    shader.uniforms.exteriorWet=wetness;shader.uniforms.v62Scratch=scratch62;
     shader.uniforms.vehicleExtent={value:new T.Vector2(spec.length*.5,spec.width*.5)};
     shader.vertexShader='attribute vec3 finishCoord; varying vec3 vFinishCoord;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFinishCoord=finishCoord;');
-    shader.fragmentShader=`varying vec3 vFinishCoord; uniform float exteriorWet; uniform vec2 vehicleExtent;
+    shader.fragmentShader=`varying vec3 vFinishCoord; uniform float exteriorWet; uniform vec2 vehicleExtent; uniform sampler2D v62Scratch;
       float exteriorHash(vec3 p) { p=fract(p*0.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z); }
       float exteriorNoise(vec3 p){vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(mix(exteriorHash(i),exteriorHash(i+vec3(1,0,0)),f.x),mix(exteriorHash(i+vec3(0,1,0)),exteriorHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(exteriorHash(i+vec3(0,0,1)),exteriorHash(i+vec3(1,0,1)),f.x),mix(exteriorHash(i+vec3(0,1,1)),exteriorHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -67,6 +69,15 @@ export function coatVehiclePanel(mesh,root,spec) {
         vec3 fc=vFinishCoord;
         float pixels=max(length(dFdx(fc)),length(dFdy(fc)));
         float detail=1.-smoothstep(.20,.75,pixels*111.);
+        // Scratch projection is fixed to the car (not world/camera) and
+        // changes only between the broad surfaces. The mipmapped scalar
+        // affects the clear varnish, not orange pigment or UV decals.
+        vec3 axis62=abs(cross(dFdx(fc),dFdy(fc)));
+        vec2 scratchUV=axis62.y>max(axis62.x,axis62.z)?fc.xz:(axis62.x>axis62.z?fc.zy:fc.xy);
+        float scratchMask62=texture2D(v62Scratch,scratchUV*1.65+vec2(.17,.39)).r;
+        float scratch62=scratchMask62*(1.-smoothstep(.0025,.018,pixels));
+        float wing62=smoothstep(.64,.83,-fc.z/vehicleExtent.x)*smoothstep(.62,.85,fc.y);
+
         float medium=1.-smoothstep(.28,.92,pixels*34.);
         float blotch=exteriorNoise(fc*vec3(5.,9.,6.));
         float peel=medium>.001?exteriorNoise(fc*vec3(34.,39.,34.)):.5;
@@ -101,15 +112,50 @@ export function coatVehiclePanel(mesh,root,spec) {
         normal=exteriorBump(-vViewPosition,normal,(peel-.5)*medium*.55+(flake-.5)*detail*.28, .00028);
       `).replace('#include <clearcoat_normal_fragment_maps>',`#include <clearcoat_normal_fragment_maps>
         #ifdef USE_CLEARCOAT
-          clearcoatNormal=exteriorBump(-vViewPosition,clearcoatNormal,(peel-.5)*medium*.5+bead*.48+runoff*.14,.00043);
+          clearcoatNormal=exteriorBump(-vViewPosition,clearcoatNormal,(peel-.5)*medium*.5+bead*.48+runoff*.14-scratch62*.48,.00043);
         #endif
       `).replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
-          material.clearcoatRoughness=clamp(material.clearcoatRoughness+wash*.12+(peel-.5)*.032*medium-exteriorWet*.048+bead*.025,.10,.46);
-          material.clearcoat*=clamp(1.-wash*.22+exteriorWet*.045,0.,1.);
+          material.clearcoatRoughness=clamp(material.clearcoatRoughness+wash*.10+(peel-.5)*.022*medium-exteriorWet*.032+bead*.025+scratch62*.23-wing62*.025,.075,.46);
+          material.clearcoat*=clamp(1.-wash*.22+exteriorWet*.045-scratch62*.065,0.,1.);
         #endif
       `);
   };
+}
+
+// Dark recessed mesh against a satin lip: not black painted bodywork.
+export function recessedGrille(material) {
+  material.color.setHex(0x101214);
+  material.roughness=.79;material.metalness=.12;material.envMapIntensity=.54;
+  if(material.isMeshPhysicalMaterial){material.clearcoat=0;material.clearcoatRoughness=.45;}
+  return material;
+}
+
+// The RX-7 donor has intake backs and splitter in one black material.
+// Keep the splitter smooth; a dark expanded-metal screen is confined to
+// front-facing recessed surfaces, in car-local metric coordinates.
+export function rx7GrilleDetail(mesh,root,spec){
+  localFinishCoordinates(mesh,root,spec);
+  const m=mesh.material;
+  m.customProgramCacheKey=()=> 'rx7-grille-v62';
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.grilleExtent={value:new T.Vector2(spec.length,spec.height)};
+    shader.vertexShader='attribute vec3 finishCoord; varying vec3 vFinishCoord;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFinishCoord=finishCoord;');
+    shader.fragmentShader='varying vec3 vFinishCoord; uniform vec2 grilleExtent;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      vec3 grilleN=abs(cross(dFdx(vFinishCoord),dFdy(vFinishCoord)));
+      float frontFacing=grilleN.z/max(dot(grilleN,vec3(1.)),.00000001);
+      float recess=smoothstep(.34,.41,vFinishCoord.z/grilleExtent.x)*smoothstep(.15,.23,vFinishCoord.y)*(1.-smoothstep(.53,.60,vFinishCoord.y))*smoothstep(.38,.72,frontFacing);
+      vec2 meshUV=vec2(vFinishCoord.x,vFinishCoord.y*grilleExtent.y)*74.;
+      vec2 weave=vec2(meshUV.x+meshUV.y,meshUV.x-meshUV.y);
+      vec2 d=abs(fract(weave+.5)-.5);
+      vec2 aa=max(fwidth(weave),vec2(.018));
+      vec2 wire=clamp((vec2(.055)+aa*.5-d)/aa,vec2(0.),min(vec2(1.),vec2(.11)/aa));
+      float coverage=max(wire.x,wire.y)*recess;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.016,.020,.023),coverage*.82);
+      roughnessFactor=mix(roughnessFactor,.53,coverage*.70);
+    `);
+  };
+  return m;
 }
 
 // Real windshield reflection is stronger at grazing incidence. Keep smoked
@@ -119,12 +165,12 @@ export function exteriorGlazing(mesh,prefer=.38) {
   const old=mesh.material;
   const mat=new T.MeshPhysicalMaterial();
   T.MeshStandardMaterial.prototype.copy.call(mat,old);
-  mat.color.setHex(0x344047);mat.metalness=0;mat.roughness=.115;
-  mat.clearcoat=.08;mat.clearcoatRoughness=.14;mat.ior=1.52;
+  mat.color.setHex(0x344047);mat.metalness=0;mat.roughness=.085;
+  mat.clearcoat=.18;mat.clearcoatRoughness=.095;mat.ior=1.52;
   mat.specularIntensity=1;mat.envMapIntensity=1.05;mat.transparent=true;mat.depthWrite=false;
   mat.opacity=prefer;mat.side=T.DoubleSide;mat.alphaTest=0;
   mat.name=old.name;
-  mat.customProgramCacheKey=()=> 'drift-smoke-glass-v6';
+  mat.customProgramCacheKey=()=> 'drift-smoke-glass-v62';
   mat.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float grazing = pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),5.);
@@ -193,7 +239,7 @@ export function reliefLens(mesh,root,spec,kind) {
   // lamp at a single brightness. Atlas masks also remain in the emissive map.
   const box=new T.Box3().setFromObject(mesh,true), y0=box.min.y, y1=box.max.y;
   const h=Math.max(.02,y1-y0);
-  m.customProgramCacheKey=()=>`drift-optics-v6-${spec.id}-${kind}`;
+  m.customProgramCacheKey=()=>`drift-optics-v64-${spec.id}-${kind}`;
   m.onBeforeCompile=shader=>{
     shader.uniforms.lensY={value:new T.Vector2(y0/spec.height,h/spec.height)};
     shader.vertexShader='attribute vec3 finishCoord; varying vec3 vLensCoord;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLensCoord=finishCoord;');
@@ -235,7 +281,7 @@ export function reliefLens(mesh,root,spec,kind) {
         totalEmissiveRadiance*=rim*(.045+projector*.95+ring*.36+edge*.18)*prism;
         diffuseColor.rgb*=.56+.44*projector;
       `}
-
+      ${kind==="rear"?"totalEmissiveRadiance*=1.14;":""}
     `);
   };
   mesh.material=m;
@@ -292,9 +338,9 @@ export function upgradeKazeLensSet(root,spec) {
 // inside that measured recess, leaving the body bumper and badge in place.
 export function addAoyamaIntakes(root) {
   const group=new T.Group();group.name='Recessed air intakes';
-  const backing=new T.MeshStandardMaterial({color:0x11151a,roughness:.91});
-  const fins=new T.MeshStandardMaterial({color:0x41494d,roughness:.53,metalness:.70});
-  const slats=new T.MeshStandardMaterial({color:0x20262c,roughness:.79,metalness:.22});
+  const backing=new T.MeshStandardMaterial({color:0x0b0e11,roughness:.93});
+  const fins=new T.MeshStandardMaterial({color:0x272d30,roughness:.63,metalness:.65});
+  const slats=new T.MeshStandardMaterial({color:0x14191c,roughness:.83,metalness:.20});
   const make=(width,bottom,top,z0,grade,rows,mat)=>{
     const w=width*.5;
     function z(y){return z0+(y-bottom)*grade;}

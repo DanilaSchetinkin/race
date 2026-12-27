@@ -1,8 +1,10 @@
+import {cleanProfile,cleanSession,cleanPose} from './netValidationV7.js';
 import crypto from "node:crypto";
 import os from "node:os";
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const MAX_PLAYERS = 4;
+const MAX_FRAME=16*1024;
 
 export function encodeWsFrame(text, opcode = 0x1) {
   const payload = Buffer.from(text, "utf8");
@@ -45,6 +47,7 @@ function decodeWsFrames(buffer) {
       len = Number(buffer.readBigUInt64BE(pos));
       pos += 8;
     }
+    if(!masked||!Number.isSafeInteger(len)||len>MAX_FRAME||(b0&0x80)===0)throw new Error("invalid frame");
     const maskLen = masked ? 4 : 0;
     if (pos + maskLen + len > buffer.length) break;
     let payload = buffer.subarray(pos + maskLen, pos + maskLen + len);
@@ -62,7 +65,7 @@ function decodeWsFrames(buffer) {
 
 function lanUrls(port) {
   const urls = [];
-  const nets = os.networkInterfaces();
+  let nets;try{nets=os.networkInterfaces();}catch{return urls;}
   for (const list of Object.values(nets)) {
     for (const info of list || []) {
       if (info.family === "IPv4" && !info.internal) {
@@ -151,13 +154,15 @@ export function attachLanServer(httpServer) {
   function handleMessage(client, msg) {
     if (!msg || typeof msg !== "object") return;
     if (msg.type === "join") {
-      removeClient(client);
       const code = String(msg.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
       if (code.length < 4) {
         sendJson(client.socket, { type: "error", message: "Код комнаты слишком короткий." });
         return;
       }
       let room = rooms.get(code);
+      if(msg.asHost&&room){sendJson(client.socket,{type:"error",message:"Код уже занят. Создайте другую комнату."});return;}
+      if(!msg.asHost&&!room){sendJson(client.socket,{type:"error",message:"Комната не найдена."});return;}
+      removeClient(client);
       if (!room) {
         room = {
           code,
@@ -177,16 +182,14 @@ export function attachLanServer(httpServer) {
         room.session = {
           ...room.session,
           hostId: client.id,
-          map: msg.session?.map || room.session.map || "parking",
-          mode: msg.session?.mode || room.session.mode || "once",
-          wet: msg.session?.wet ?? room.session.wet ?? false,
+          ...cleanSession(msg.session),
           phase: "lobby",
           start: 0,
         };
       }
       const profile = {
         name: becomeHost ? "Хост" : "Друг",
-        car: typeof msg.profile?.car === "string" ? msg.profile.car : "kaze",
+        car: cleanProfile(msg.profile).car || "kaze",
         slot: becomeHost ? 0 : Math.max(1, nextSlot(room)),
         score: 0,
         playing: false,
@@ -216,7 +219,7 @@ export function attachLanServer(httpServer) {
       if (!entry || !msg.profile || typeof msg.profile !== "object") return;
       entry.profile = {
         ...entry.profile,
-        ...msg.profile,
+        ...cleanProfile(msg.profile),
         host: client.id === room.hostId,
       };
       broadcast(room, { type: "roster", roster: roomRoster(room) });
@@ -227,7 +230,7 @@ export function attachLanServer(httpServer) {
       if (client.id !== room.hostId || !msg.session || typeof msg.session !== "object") return;
       room.session = {
         ...room.session,
-        ...msg.session,
+        ...cleanSession(msg.session),
         hostId: room.hostId,
       };
       broadcast(room, { type: "session", session: room.session });
@@ -235,8 +238,9 @@ export function attachLanServer(httpServer) {
     }
 
     if (msg.type === "pose") {
-      if (!msg.pose || typeof msg.pose !== "object") return;
-      broadcast(room, { type: "pose", id: client.id, pose: msg.pose }, client.id);
+      const pose=cleanPose(msg.pose);if(!pose)return;
+      const now=Date.now();if(now-(client.lastPose||0)<25)return;client.lastPose=now;
+      broadcast(room, { type: "pose", id: client.id, pose }, client.id);
       return;
     }
 
@@ -269,8 +273,10 @@ export function attachLanServer(httpServer) {
     let buffer = Buffer.alloc(0);
 
     socket.on("data", (chunk) => {
+      if(buffer.length+chunk.length>MAX_FRAME*4){socket.destroy();return;}
       buffer = Buffer.concat([buffer, chunk]);
-      const { frames, rest } = decodeWsFrames(buffer);
+      let decoded;try{decoded=decodeWsFrames(buffer);}catch{socket.destroy();return;}
+      const { frames, rest } = decoded;
       buffer = Buffer.from(rest);
       for (const frame of frames) {
         if (frame.opcode === 0x8) {

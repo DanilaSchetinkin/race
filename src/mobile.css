@@ -73,7 +73,7 @@
   #garage .map-option strong, #garage .car-option strong { font-size: 14px; line-height: 1.2; min-width: 0; }
   #garage .car-option { justify-content: flex-start; gap: 8px; }
   #garage .swatch { flex: 0 0 10px; height: 10px; }
-  #garage #character, #garage #garage-lead, #garage .tools, #garage #setup, #garage #weather {
+  #garage #character, #garage #garage-lead, #garage .tools, #garage #setup, #garage #weather, #garage #wangan-weather {
     font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
   }
   #garage .party-join, #garage .party-actions { grid-template-columns: minmax(0,1fr) minmax(78px, .75fr); }
@@ -85,7 +85,7 @@
   #garage .tools summary, #garage #setup summary { display: flex; align-items: center; gap: 5px; }
   #garage .tools summary::before, #garage #setup summary::before { content: "▸"; color: var(--cyan); }
   #garage details[open] > summary::before { content: "▾"; }
-  #garage .tools label, #garage #setup label, #garage #weather:not([hidden]), #garage #coach-option:not([hidden]) {
+  #garage .tools label, #garage #setup label, #garage #weather:not([hidden]), #garage #wangan-weather:not([hidden]), #garage #coach-option:not([hidden]) {
     min-height: 44px; font-size: 13px; gap: 9px;
   }
   #garage select { font-size: 16px; max-width: 62%; min-width: 0; padding: 5px 8px; }

@@ -107,7 +107,7 @@ export function createSideMirrors(renderer,scene) {
       } else for(const g of parts)g?.dispose();
     }
   }
-  const update=(chassis,mainCamera,now=0,name="low")=>{
+  const update=(chassis,mainCamera,now=0,name="low",permit=()=>true)=>{
     const profile=(mobile?mobileProfiles:qualityProfiles)[name];
     if(!chassis||!profile||!mainCamera){if(attached)restore();return;}
     if(chassis!==attached){if(attached)restore();bind(chassis);}
@@ -121,7 +121,7 @@ export function createSideMirrors(renderer,scene) {
       projectedBounds(t.entry.pane,mainCamera,t.rect);
       if(t.rect.z-t.rect.x>.003&&t.rect.w-t.rect.y>.003)visible.push(t);
     }
-    if(!visible.length||now-previous<profile.interval)return;
+    if(!visible.length||now-previous<profile.interval||!permit())return;
     visible.sort((a,b)=>a.updated-b.updated);
     const t=visible[0],entry=t.entry;
     previous=now;

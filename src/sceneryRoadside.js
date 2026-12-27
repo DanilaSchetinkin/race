@@ -22,12 +22,11 @@ function batch(scene, geometry, material, name, shadow = false) {
     const d = b.clone().sub(a);
     add(a.clone().lerp(b,.5),[r,d.length(),r],new T.Quaternion().setFromUnitVectors(UP,d.normalize()),tint);
   }
-  function build(range) {
+  function build() {
     if (!transforms.length) { geometry.dispose(); return; }
     const mesh = new T.InstancedMesh(geometry,material,transforms.length);
     transforms.forEach((m,i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,tints[i]);});
     mesh.name=name; mesh.castShadow=shadow; mesh.receiveShadow=true;
-    if (range) mesh.userData.roadsideRange=range;
     mesh.computeBoundingSphere();
     scene.add(mesh);
   }
@@ -94,7 +93,7 @@ export function addSceneryRoadside(scene, samples, half, terrain) {
   applyTougePbr(stoneMat,"rock",1.3);
   const stoneTypes=[2.6,7.4,11.3].map((seed,i)=>batch(scene,stratifiedRockGeometry(seed),stoneMat,`Weathered stratified schist ${i}`,true));
   let stoneIndex=0;
-  const stone={add(...args){stoneTypes[stoneIndex++%stoneTypes.length].add(...args)},build(){stoneTypes.forEach(b=>b.build(Infinity));}};
+  const stone={add(...args){stoneTypes[stoneIndex++%stoneTypes.length].add(...args)},build(){stoneTypes.forEach(b=>b.build());}};
   const pebbles=batch(scene,stratifiedRockGeometry(19.2,8),new T.MeshStandardMaterial({color:0xb1a99a,roughness:.87}),'Loose gravel behind guardrail',false);
   const concrete=batch(scene,new T.CylinderGeometry(.68,1,1,10),
     new T.MeshStandardMaterial({color:0xb1b1a1,roughness:.95}),'concrete utility poles',true);
@@ -194,7 +193,7 @@ export function addSceneryRoadside(scene, samples, half, terrain) {
       pebbles.add(a,[k*1.35,k*.5,k],new T.Euler(.1,rand()*Math.PI,.15),0xa7a695);
     }
   }
-  culvertFrames.build();culvertMouth.build();culvertRing.build();culvertApron.build();pebbles.build(48);
+  culvertFrames.build();culvertMouth.build();culvertRing.build();culvertApron.build();pebbles.build();
 
   // Small Japanese-style roadside delineator posts at bends and openings,
   // distinct from the rail-mounted reflectors. Low reflective collar below

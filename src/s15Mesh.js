@@ -1,9 +1,10 @@
+import {protectTree,protectResource} from './resourcesV7.js';
 import * as THREE from "three";
 import { loadModel } from "./loadModel.js";
 import { createWheelRig } from "./wheelRig.js";
 import { addHeadlightBeams, makeTailReflectionTexture } from "./carLights.js";
 import { paintSurface, detailNativeS15Wheels, tireSurface, carbonSurface, rotorSurface, sealSurface, ensureExteriorUV, softenPaintNormals } from "./exteriorDetail.js";
-import { coatVehiclePanel, exteriorGlazing } from "./exteriorV3.js";
+import { coatVehiclePanel, exteriorGlazing, recessedGrille } from "./exteriorV3.js";
 
 export const classicS15 = new URLSearchParams(location.search).get("body") === "night";
 export const S15_URL = `${import.meta.env.BASE_URL}models/s15/s15-${classicS15 ? "night" : "moon"}.glb`;
@@ -25,6 +26,10 @@ async function buildTemplate() {
         softenPaintNormals(node);ensureExteriorUV(node);
         mat=node.material=paintSurface(mat,false,"s15");
         coatVehiclePanel(node,scene,spec);mat=node.material;
+      } else if (/^(Intake shadow|Recess)$/.test(name)) {
+        mat=node.material=recessedGrille(mat.clone());
+      } else if (name === "Polished edge") {
+        mat=node.material=mat.clone();mat.metalness=.87;mat.roughness=.21;mat.envMapIntensity=.92;
       } else if (name === "Smoke glass") {
         mat=exteriorGlazing(node,.43);
       } else if(/^(Tyre|Tire Rubber)$/.test(name)) {
@@ -121,7 +126,7 @@ export async function loadS15Mesh() {
       throw error;
     });
   }
-  const template = await templatePromise;
+  const template = protectTree(await templatePromise);
   const visual = template.clone(true);
   const group = new THREE.Group();
   group.add(visual);

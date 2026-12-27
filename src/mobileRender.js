@@ -23,14 +23,11 @@ export const MOBILE_RENDER_BUDGET=Object.freeze({
   medium:Object.freeze({pixelRatio:1.15,maxPixels:700000,shadowSize:512,aa:"fxaa",contactAO:false,contactTier:"medium",lens:true}),
   high:Object.freeze({pixelRatio:1.35,maxPixels:1050000,shadowSize:1024,aa:"fxaa",contactAO:true,contactTier:"medium",lens:true})
 });
-// Limit offscreen HDR, depth and postprocessing costs on high-DPI screens.
-// The HUD still uses the browser's native CSS resolution.
-const desktopPixels={low:1600*900,medium:1920*1080,high:2560*1440};
 export function renderPixelRatio(name,viewport,mobile=isMobileRenderDevice()){
   const ratio=Number(viewport?.devicePixelRatio)||1;
   const desktopCap=name==="high"?2:name==="medium"?1.5:1;
-  const area=Math.max(1,(Number(viewport?.innerWidth)||1)*(Number(viewport?.innerHeight)||1));
-  if(!mobile)return Math.min(ratio,desktopCap,Math.sqrt((desktopPixels[name]??desktopPixels.low)/area));
+  if(!mobile)return Math.min(ratio,desktopCap);
   const budget=MOBILE_RENDER_BUDGET[name]||MOBILE_RENDER_BUDGET.low;
+  const area=Math.max(1,(Number(viewport?.innerWidth)||1)*(Number(viewport?.innerHeight)||1));
   return Math.min(ratio,budget.pixelRatio,Math.sqrt(budget.maxPixels/area));
 }

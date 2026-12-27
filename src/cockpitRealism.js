@@ -1,3 +1,4 @@
+import {protectResource} from './resourcesV7.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { attachCockpitDriverV3 } from './cockpitDriverV3.js';
@@ -19,7 +20,7 @@ const geom = new Map();
 function boxGeo(w,h,d,r=.005){
   const key=[w,h,d,r].join(':');
   if(!geom.has(key)) geom.set(key,new RoundedBoxGeometry(w,h,d,2,Math.min(r,w*.24,h*.24,d*.24)));
-  return geom.get(key);
+  return protectResource(geom.get(key));
 }
 function surface(color,roughness=.7,metalness=0){return new T.MeshStandardMaterial({color,roughness,metalness});}
 function mesh(group,g,m,x,y,z){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.receiveShadow=true;group.add(o);return o;}
@@ -260,9 +261,8 @@ export function enhanceCockpit(root,spec,originalUpdate){
   // The axis, center, radius, and original bindCockpit animation stay intact.
   let steeringHub;
   const wheel=root.getObjectByName('Driver_Steering');
-  const exteriorWheel=wheel?.children.filter(child=>child.isMesh && child.visible) ?? [];
   if(wheel){
-    for(const child of exteriorWheel)child.visible=false;
+    for(const child of wheel.children)if(child.isMesh)child.visible=false;
     const hub=steeringHub=new T.Group();hub.name='CockpitSteeringDetail';wheel.add(hub);
     // Native donor dimensions are scaled ~2.55 by the GLB pivot.
     const axis=new T.Vector3(1,.39,0).normalize();
@@ -296,15 +296,5 @@ export function enhanceCockpit(root,spec,originalUpdate){
   const driver=attachCockpitDriverV3(root,detail,steeringHub,spec);
   const updater=(state,visualDt)=>{originalUpdate?.(state);if(root.visible&&detail.visible){for(const fn of updates)fn(state||{});driver.update(state||{},visualDt);}};
   updater({rpm:900,speed:0,gear:1});
-  function setVisible(active) {
-    detail.visible=active;
-    // The stitched rim is a child of the animated wheel, outside the cabin
-    // group. From the chase camera use the original GLB wheel on that pivot.
-    if(steeringHub && exteriorWheel.length) {
-      steeringHub.visible=active;
-      for(const child of exteriorWheel)child.visible=!active;
-    }
-    driver.setVisible(active);
-  }
-  return {update:updater,setVisible,detail,get wiperPhase(){return driver.phase;}};
+  return {update:updater,setVisible:active=>{detail.visible=active;driver.setVisible(active)},detail,get wiperPhase(){return driver.phase;}};
 }

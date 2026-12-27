@@ -1,3 +1,4 @@
+import {registerVolumetricLamp} from './volumetricLight.js';
 import * as THREE from "three";
 import { randomStream } from "./random.js";
 import { rampHolesForFloor } from "./driftZone.js";
@@ -26,8 +27,8 @@ function lightStrip(color) {
 export function garageLights(scene, columns, floors, height, width, depth) {
   const hardware=[], lenses=[], warm=[], cables=[],reflectors=[];
   const rand=randomStream(982);
-  const lampMaterial=new THREE.MeshStandardMaterial({color:0xe4eef5,emissive:0xd9edff,emissiveIntensity:1.04,roughness:.43});
-  const warmMaterial=new THREE.MeshStandardMaterial({color:0xffe9c5,emissive:0xffc48b,emissiveIntensity:.95,roughness:.45});
+  const lampMaterial=new THREE.MeshStandardMaterial({color:0xe4eef5,emissive:0xd9edff,emissiveIntensity:1.65,roughness:.43});
+  const warmMaterial=new THREE.MeshStandardMaterial({color:0xffe9c5,emissive:0xffc48b,emissiveIntensity:1.50,roughness:.45});
   function light(x,y,z,watts,tint,far=27,secondary=false){
     // Shielded, downward-facing luminaire. Omnidirectional point lights
     // near the ceiling overexpose the concrete immediately above each lamp.
@@ -50,6 +51,7 @@ export function garageLights(scene, columns, floors, height, width, depth) {
         cables.push([x,fixtureY+.35,z,.018,.34,.018]);
         const amber=(x===-18&&z===(f===0?10:-10))||((x+78)%48===0&&Math.abs(z)>30);
         const group=amber?warm:lenses;
+        registerVolumetricLamp(scene,new THREE.Vector3(x,fixtureY-.08,z),new THREE.Vector3(x,y+.13,z),amber?0xffd7a4:0xd7e9ff,{spread:.88,power:.045});
         // Two separate tubes behind frosted diffuser, metal endcaps.
         for(const offset of [-.085,.085])group.push([x,fixtureY-.016,z+offset,3.27,.09,.11]);
         hardware.push([x-1.70,fixtureY-.01,z,.12,.15,.37],[x+1.70,fixtureY-.01,z,.12,.15,.37]);
@@ -66,6 +68,7 @@ export function garageLights(scene, columns, floors, height, width, depth) {
       for(const side of [-1,1])for(const x of [-69,-30,10,50,78]){
         const z=side*(depth/2-.25-2.7),lampY=y+4.82;
         lenses.push([x,lampY,z,.28,.045,.73]);
+        registerVolumetricLamp(scene,new THREE.Vector3(x,lampY-.06,z),new THREE.Vector3(x,y+.13,z),0xd3e7ff,{spread:.70,power:.073});
         if(x===-30||x===50)light(x,lampY,z,88,0xd3e7ff,38,side===1&&x===50);
       }
     }

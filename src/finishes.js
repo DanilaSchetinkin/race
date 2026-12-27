@@ -1,3 +1,4 @@
+import {protectTree} from './resourcesV7.js';
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -217,7 +218,7 @@ export function fitWheels(rigs,id) {
     const spin=rig.userData.spin;
     for(const node of [...rig.children]) if(node!==spin) rig.remove(node);
     spin.clear();
-    const rim=wheel.clone(), brake=caliper.clone();
+    protectTree(wheel);protectTree(caliper);const rim=wheel.clone(), brake=caliper.clone();
     const radius=rig.position.y;
     for(const node of [rim,brake])node.scale.set(Math.sign(rig.position.x)*radius,radius,radius);
     brake.position.multiplyScalar(radius);

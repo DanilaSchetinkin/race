@@ -1,3 +1,4 @@
+import {protectTree,protectResource} from './resourcesV7.js';
 import * as THREE from "three";
 import { loadModel } from "./loadModel.js";
 import { createWheelRig } from "./wheelRig.js";
@@ -283,7 +284,7 @@ export async function loadRx7Mesh() {
       throw error;
     });
   }
-  const template = await templatePromise;
+  const template = protectTree(await templatePromise);
   const visual = template.clone(true);
   const group = new THREE.Group();
   group.add(visual);

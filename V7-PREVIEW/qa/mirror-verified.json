@@ -1,0 +1,134 @@
+{
+  "result": {
+    "race": {
+      "boost": 0,
+      "frontShare": 0,
+      "kick": 0,
+      "throttle": 0,
+      "gear": 1,
+      "rpm": 950,
+      "wet": true,
+      "roll": 0,
+      "pitch": 0,
+      "damage": 0,
+      "burnout": false,
+      "tyres": [
+        {
+          "temp": 27.80333244191802,
+          "wear": 0,
+          "travel": 0,
+          "velocity": 0,
+          "omega": 0,
+          "slip": 0,
+          "load": 1.04,
+          "grip": 0.9998589930715639,
+          "radius": 0.385
+        },
+        {
+          "temp": 27.80333244191802,
+          "wear": 0,
+          "travel": 0,
+          "velocity": 0,
+          "omega": 0,
+          "slip": 0,
+          "load": 1.04,
+          "grip": 0.9998589930715639,
+          "radius": 0.385
+        },
+        {
+          "temp": 27.80333244191802,
+          "wear": 0,
+          "travel": 0,
+          "velocity": 0,
+          "omega": 0,
+          "slip": 0,
+          "load": 0.96,
+          "grip": 0.9998589930715639,
+          "radius": 0.385
+        },
+        {
+          "temp": 27.80333244191802,
+          "wear": 0,
+          "travel": 0,
+          "velocity": 0,
+          "omega": 0,
+          "slip": 0,
+          "load": 0.96,
+          "grip": 0.9998589930715639,
+          "radius": 0.385
+        }
+      ],
+      "roadPitch": -0.05549816425111559,
+      "roadRoll": 6.803551525874264e-18,
+      "rearSpin": 0,
+      "rearLocked": false,
+      "playing": true,
+      "finished": false,
+      "speed": 0,
+      "slip": 0,
+      "x": 34,
+      "y": 2.9808216353961887,
+      "z": -80.4547894371314,
+      "yaw": 3.141592653589793,
+      "cam": [
+        34.356,
+        4.0875595773492535,
+        -80.13090036994713
+      ],
+      "cameraNear": 0.035,
+      "lookingBack": false,
+      "score": 0,
+      "event": {
+        "progress": 0,
+        "clips": 0,
+        "lastClip": 0,
+        "finished": false,
+        "armed": false,
+        "lap": 1,
+        "infinite": false,
+        "lapJustCompleted": false
+      },
+      "car": "s15",
+      "map": "touge",
+      "mode": "hairpins",
+      "kind": "touge",
+      "cameraMode": 3,
+      "touch": "touch hidden",
+      "room": "",
+      "host": false,
+      "peers": 0,
+      "remotes": [],
+      "roster": []
+    },
+    "perf": {
+      "cache": 1,
+      "merged": {
+        "removed": 38,
+        "created": 6
+      },
+      "capture": {
+        "granted": "rear",
+        "preferred": null,
+        "wanted": [
+          "rear",
+          "road"
+        ]
+      },
+      "geometry": 424,
+      "textures": 133,
+      "quality": "low",
+      "draw": {
+        "frame": 62,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "canvas": [
+        800,
+        450
+      ]
+    }
+  },
+  "errors": []
+}

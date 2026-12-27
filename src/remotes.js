@@ -1,3 +1,4 @@
+import {disposeTrees} from './resourcesV7.js';
 import * as THREE from "three";
 import { CARS } from "./cars.js";
 import { syncVehicleMesh } from "./vehicle.js";
@@ -41,13 +42,12 @@ function placeholderMesh(car) {
 }
 
 function lerpAngle(from, to, t) {
-  let delta = to - from;
-  while (delta > Math.PI) delta -= Math.PI * 2;
-  while (delta < -Math.PI) delta += Math.PI * 2;
+  if(!Number.isFinite(to)||!Number.isFinite(from))return 0;
+  let delta = ((to-from+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
   return from + delta * t;
 }
 
-export function createRemoteFleet(scene, buildMesh, waitReady) {
+export function createRemoteFleet(scene, buildMesh, waitReady, retained=()=>[scene]) {
   const remotes = new Map();
 
   function ensure(id, profile) {
@@ -78,14 +78,14 @@ export function createRemoteFleet(scene, buildMesh, waitReady) {
       if (waitReady) await waitReady();
       if (token !== remote.token || !remotes.has(remote.id)) return;
       const mesh = await buildMesh(car);
-      if (token !== remote.token || !remotes.has(remote.id)) return;
-      scene.remove(remote.mesh.group);
+      if (token !== remote.token || !remotes.has(remote.id)){disposeTrees([mesh.group],retained());return;}
+      const old=remote.mesh.group;scene.remove(old);
       remote.mesh.group.remove(remote.label);
       mesh.group.userData.keep = true;
       mesh.group.userData.remote = true;
       mesh.group.add(remote.label);
       remote.mesh = mesh;
-      scene.add(mesh.group);
+      scene.add(mesh.group);disposeTrees([old],retained());
     } catch (error) {
       console.error(error);
     }
@@ -132,7 +132,7 @@ export function createRemoteFleet(scene, buildMesh, waitReady) {
     if (!remote) return;
     remote.token += 1;
     scene.remove(remote.mesh.group);
-    remotes.delete(id);
+    remotes.delete(id);disposeTrees([remote.mesh.group],retained());
   }
 
   function clear() {

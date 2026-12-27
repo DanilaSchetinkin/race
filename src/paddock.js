@@ -1,3 +1,4 @@
+import {normalizeCareer,normalizeOptions,normalizeRecord} from './saveV7.js';
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { applyRendererQuality, applySceneQuality, resolveInitialQuality } from "./renderSettings.js";
@@ -9,8 +10,12 @@ function save(key, value) {
   try { localStorage.setItem("dk." + key, JSON.stringify(value)); }
   catch { el("best").textContent = "Недостаточно места для сохранения"; }
 }
-export const format = time => Math.floor(time / 60) + ":" + (time % 60).toFixed(2).padStart(5, "0");
-const account = read("career", { cash: 1200, cars: { kaze: {} } });
+export function format(time) {
+  const ticks = Math.round(time * 100);
+  const seconds = Math.floor(ticks / 100) % 60;
+  return Math.floor(ticks / 6000) + ":" + String(seconds).padStart(2, "0") + "." + String(ticks % 100).padStart(2, "0");
+}
+const account = normalizeCareer(read("career", null));
 const prices = { aoyama: 2500, rx7: 4500, guren: 4000, soryu: 1800, kurogane: 3500, s15: 3200 };
 const upgrades = [
   ["power", "Мощность", 5, 20, 800],
@@ -24,7 +29,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
   orbit.enabled = false;
   orbit.minDistance = 1.5;
   orbit.maxDistance = 100;
-  const settings = read("options", {});
+  const settings = normalizeOptions(read("options", {}));
   function apply() {
     applyRendererQuality(renderer, composer, bloom);
     applySceneQuality(scene);
@@ -33,7 +38,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
   }
   for (const id of ["quality","volume","ghost","map-toggle"]) {
     const field = el(id), key = field.type === "checkbox" ? "checked" : "value";
-    if (id==="quality") field[key]=resolveInitialQuality(settings[id]);
+    if (id==="quality") field[key]=settings[id]==="auto"?"auto":resolveInitialQuality(settings[id]);
     else if (settings[id] !== undefined) field[key] = settings[id];
     field.onchange = () => {
       settings[id] = field[key];
@@ -51,7 +56,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
     track = world;
     rain = wet;
     recordKey = [car.id, world.recordId || world.kind, wet ? "wet" : "dry"].join(".");
-    record = read(recordKey, {});
+    record = normalizeRecord(read(recordKey, {}));
     const title = world.sector ? "Сектор" : "Круг";
     el("best").textContent = title + (record.time ? " " + format(record.time) : " ещё не пройден") +
       " · Лучший счёт " + (record.score || 0);
@@ -153,6 +158,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
     baseScore = score;
   }
   const ctx = el("radar").getContext("2d");
+  let radarTrack=null,radarLevel=null,radarPaths=null;
   function map(s, rivals) {
     if (el("radar").hidden) return;
     ctx.clearRect(0,0,320,240);
@@ -161,12 +167,16 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
     ctx.rotate(s.yaw);
     ctx.scale(-2.2,-2.2);
     ctx.translate(-s.x,-s.z);
-    const pts = track.samples;
-    ctx.lineWidth = 3;
-    for (let i=0;i<pts.length;i++) {
-      const p=pts[i].point, q=pts[(i+1)%pts.length].point;
-      ctx.strokeStyle = Math.abs(p.y-s.y)<2.9 ? "#aed3e6" : "#384053";
-      ctx.beginPath(); ctx.moveTo(p.x,p.z);ctx.lineTo(q.x,q.z);ctx.stroke();
+    const pts=track.samples,level=Math.round((s.y||0)*2)/2;
+    ctx.lineWidth=3;
+    if(typeof Path2D!=="undefined"){
+      if(radarTrack!==track||radarLevel!==level){
+        radarTrack=track;radarLevel=level;radarPaths=[new Path2D(),new Path2D()];
+        for(let i=0;i<pts.length;i++){const p=pts[i].point,q=pts[(i+1)%pts.length].point,path=radarPaths[Math.abs(p.y-level)<2.9?1:0];path.moveTo(p.x,p.z);path.lineTo(q.x,q.z);}
+      }
+      ctx.strokeStyle="#384053";ctx.stroke(radarPaths[0]);ctx.strokeStyle="#aed3e6";ctx.stroke(radarPaths[1]);
+    }else{
+      for(let i=0;i<pts.length;i++){const p=pts[i].point,q=pts[(i+1)%pts.length].point;ctx.strokeStyle=Math.abs(p.y-s.y)<2.9?"#aed3e6":"#384053";ctx.beginPath();ctx.moveTo(p.x,p.z);ctx.lineTo(q.x,q.z);ctx.stroke();}
     }
     ctx.fillStyle="#ffce61";
     for (const m of track.driftZone.clipMarkers) if (Math.abs(m.y-s.y)<2) ctx.fillRect(m.x-1,m.z-1,2,2);
@@ -271,7 +281,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
   el("watch").onclick=()=>view("replay");
   let capture=false;
   el("capture").onclick=()=>{capture=true;};
-  function render(dt) {
+  function render(dt,beforeRender) {
     if (mode==="photo") orbit.update();
     if (mode==="replay") {
       replayTime+=dt;
@@ -281,6 +291,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
       camera.position.set(g.position.x-7*Math.sin(g.rotation.y),g.position.y+2.7,g.position.z-7*Math.cos(g.rotation.y));
       camera.lookAt(g.position.x,g.position.y+.8,g.position.z);
     }
+    beforeRender?.(runMesh?.group?.position);
     composer.render();
     if (capture) {
       capture=false;

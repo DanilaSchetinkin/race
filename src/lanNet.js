@@ -1,8 +1,9 @@
+import {cleanPose} from './netValidationV7.js';
 import { normalizeRoomCode } from "./net.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const POSE_INTERVAL_MS = 50;
-const CONNECT_TIMEOUT_MS = 5000;
+const CONNECT_TIMEOUT_MS = 15000;
 
 function randomCode() {
   let code = "";
@@ -71,7 +72,7 @@ export function createLanNet(handlers = {}) {
     emitStatus("connecting", asHost ? "Открываем локальную комнату…" : "Подключаемся по локальной сети…");
 
     return new Promise((resolve) => {
-      let settled = false;
+      let settled = false,timer;
       const done = (ok) => {
         if (settled) return;
         settled = true;
@@ -89,15 +90,24 @@ export function createLanNet(handlers = {}) {
       }
 
       socket = ws;
-      const timer = setTimeout(() => {
+      function fail(message) {
         if (socket === ws) {
-          emitStatus("error", "Локальный сервер не отвечает. Запустите Play-LAN.cmd на компьютере.");
           leave();
+          emitStatus("error", message);
         }
         done(false);
-      }, CONNECT_TIMEOUT_MS);
+      }
+      function armTimeout() {
+        clearTimeout(timer);
+        timer = setTimeout(() => fail("Локальный сервер не отвечает. Запустите Play-LAN.cmd на компьютере."), CONNECT_TIMEOUT_MS);
+      }
+      armTimeout();
 
       ws.addEventListener("open", () => {
+        if (socket !== ws) return done(false);
+        // Initial scene loading can delay the open event on slower devices.
+        // Give the server a full response window after the join is sent.
+        armTimeout();
         send({
           type: "join",
           code,
@@ -112,6 +122,7 @@ export function createLanNet(handlers = {}) {
       });
 
       ws.addEventListener("message", (event) => {
+        if (socket !== ws) return;
         let msg;
         try {
           msg = JSON.parse(event.data);
@@ -136,6 +147,9 @@ export function createLanNet(handlers = {}) {
           return;
         }
         if (msg.type === "session") {
+          // The host applies its changes synchronously. An older echo can
+          // arrive after Escape and otherwise start the race a second time.
+          if (host && msg.session?.hostId === selfId) return;
           const wasHost = host;
           currentSession = msg.session || emptySession();
           if (selfId && currentSession.hostId) host = currentSession.hostId === selfId;
@@ -144,7 +158,7 @@ export function createLanNet(handlers = {}) {
           return;
         }
         if (msg.type === "pose") {
-          if (msg.id && msg.id !== selfId && msg.pose) handlers.onPose?.(msg.id, msg.pose);
+          const pose=cleanPose(msg.pose);if(msg.id&&msg.id!==selfId&&pose)handlers.onPose?.(msg.id,pose);
           return;
         }
         if (msg.type === "leave") {
@@ -152,21 +166,18 @@ export function createLanNet(handlers = {}) {
           return;
         }
         if (msg.type === "error") {
-          emitStatus("error", msg.message || "Ошибка локальной комнаты.");
-          done(false);
+          fail(msg.message || "Ошибка локальной комнаты.");
         }
       });
 
       ws.addEventListener("error", () => {
         if (!settled) {
-          emitStatus("error", "Локальная сеть доступна только при запуске через Play-LAN.cmd или npm run dev.");
-          leave();
-          done(false);
+          fail("Локальная сеть доступна только при запуске через Play-LAN.cmd или npm run dev.");
         }
       });
 
       ws.addEventListener("close", () => {
-        if (socket !== ws) return;
+        if (socket !== ws) return done(false);
         const wasActive = Boolean(selfId);
         socket = null;
         selfId = null;

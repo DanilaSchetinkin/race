@@ -1,3 +1,4 @@
+import {makeWearUniform, roadWearGLSL} from './pbrWearV62.js';
 import * as T from "three";
 import { randomStream } from "./random.js";
 import { makeConcreteMaps, configureCanvasTexture, makeCanvas } from "./materials.js";
@@ -28,13 +29,15 @@ export function parkingConcreteSets(){
   }
   function floor(color,road=false){
     const m=material(color,{roughness:.74,metalness:.012,normalScale:new T.Vector2(.36,.36)});
+    const wear62=makeWearUniform(m,"road-wear.png");
     m.onBeforeCompile=shader=>{
+      shader.uniforms.v62RoadWear=wear62;
       // Fine sealed joints and directional tire wear follow actual world-space
       // concrete. A weak static irradiance term accounts for reflected light
       // from the unshadowed ceiling battens (not extra expensive dynamic lights).
       shader.vertexShader="varying vec3 vParkingWorld; varying float vParkingUp;\n"+shader.vertexShader
         .replace("#include <begin_vertex>","#include <begin_vertex>\nvParkingWorld=(modelMatrix*vec4(transformed,1.)).xyz; vParkingUp=normal.y;");
-      shader.fragmentShader="varying vec3 vParkingWorld; varying float vParkingUp;\n"+shader.fragmentShader;
+      shader.fragmentShader=roadWearGLSL+"varying vec3 vParkingWorld; varying float vParkingUp;\n"+shader.fragmentShader;
       if(road){
         shader.vertexShader="attribute vec2 parkingLane; varying vec2 vParkingLane;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvParkingLane=parkingLane;");
         shader.fragmentShader="varying vec2 vParkingLane;\n"+shader.fragmentShader;
@@ -46,6 +49,8 @@ export function parkingConcreteSets(){
         float seamEdge=(1.-smoothstep(.005,.009,seamD))*(1.-seam);
         float slabTone=.964+.036*cos(floor(vMapUv.x*.6666667)*13.2+floor(vMapUv.y*.6666667)*27.1);
         diffuseColor.rgb*=slabTone*(1.-seam*.49+seamEdge*.045);
+        vec3 wear62=roadWear62(vParkingWorld.xz+floor(vParkingWorld.y/6.+.15)*vec2(3.2,8.1))*max(0.,vParkingUp);
+        diffuseColor.rgb*=1.-wear62.r*.42-wear62.g*.09-wear62.b*.39;
         ${road?`
           float wheel=abs(abs(vParkingLane.x-.5)-(.12+.013*sin(vParkingLane.y*.082)));
           float rubber=1.-smoothstep(.022,.071,wheel);
@@ -57,7 +62,9 @@ export function parkingConcreteSets(){
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.56,.36),paint*broken*.57);
         `:""}
       `).replace("#include <roughnessmap_fragment>",`#include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor+seam*.10-.026*sin(vMapUv.x*21.+sin(vMapUv.y*19.))${road?"-rubber*.115":""},.36,.98);
+        roughnessFactor=clamp(roughnessFactor+wear62.r*.12-wear62.b*.095+seam*.10-.026*sin(vMapUv.x*21.+sin(vMapUv.y*19.))${road?"-rubber*.115":""},.36,.98);
+      `).replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+        normal=roadWearNormal62(-vViewPosition,normal,-wear62.r);
       `).replace("#include <opaque_fragment>",`
         float level=floor((vParkingWorld.y+.1)/6.);
         float dx=mod(vParkingWorld.x+84.,12.)-6.;
@@ -71,7 +78,7 @@ export function parkingConcreteSets(){
         outgoingLight+=diffuseColor.rgb*vec3(.071,.083,.100)*bounce;
         #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey=()=>road?"parking-concrete-road-v4":"parking-concrete-slab-v4";
+    m.customProgramCacheKey=()=>road?"parking-concrete-road-v62":"parking-concrete-slab-v62";
     return m;
   }
   return {material,floor};

@@ -727,12 +727,12 @@ h1 {
 .garage-overlay .garage-card > * { flex-shrink: 0; }
 .garage-overlay .car-list { flex: 1 0 124px; }
 .garage-overlay .start-btn { position: sticky; bottom: 0; z-index: 1; }
-#setup, #weather { border-top: 1px solid var(--line); margin-top: 12px; font-size: 13px; }
+#setup, #weather, #wangan-weather { border-top: 1px solid var(--line); margin-top: 12px; font-size: 13px; }
 #setup summary { cursor: pointer; padding: 12px 0; font-weight: 700; color: var(--cyan); }
-#setup label, #weather:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; }
+#setup label, #weather:not([hidden]), #wangan-weather:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; }
 #setup input { width: 35%; margin-left: auto; accent-color: var(--cyan); }
 #setup output { width: 54px; text-align: right; font-variant-numeric: tabular-nums; }
-#setup select, #weather select { background: var(--panel-2); color: white; border: 1px solid #555; padding: 6px; border-radius: 6px; }
+#setup select, #weather select, #wangan-weather select { background: var(--panel-2); color: white; border: 1px solid #555; padding: 6px; border-radius: 6px; }
 #stock { font-size: 12px; padding: 8px; margin: 6px 0; }
 #revs, #tandem { font: 12px/1.6 monospace; white-space: nowrap; }
 #gear, #tandem { color: var(--cyan); font-weight: 700; }

@@ -326,8 +326,12 @@ export function addParkingCity(scene){
   const rand=randomStream(8927),placed=[{x:towerX,z:towerZ,w:35,d:35}];
   const batches=styles.map((style,i)=>[0,1,2].map(j=>{
     const map=facadeMap(style,431+i*782+j*247);
-    return makeBatch(scene,new T.BoxGeometry(1,1,1),
-      new T.MeshBasicMaterial({map,fog:false,toneMapped:true}),"Tokyo district: "+style.name+" facade "+j);
+    const mat=new T.MeshBasicMaterial({map,fog:false,toneMapped:true});
+    mat.customProgramCacheKey=()=>"parking-lit-facade-v64";
+    mat.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`float p64=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+      outgoingLight*=mix(1.,2.65,smoothstep(.075,.32,p64));
+      #include <opaque_fragment>`);};
+    return makeBatch(scene,new T.BoxGeometry(1,1,1),mat,"Tokyo district: "+style.name+" facade "+j);
   }));
   const roofs=makeBatch(scene,new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({fog:false}),"city rooftop slabs, stairs and crown setbacks");
   const fins=makeBatch(scene,new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({fog:false}),"city building structural fins and equipment silhouettes");

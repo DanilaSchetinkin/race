@@ -1,3 +1,5 @@
+import {injectPlanarRoad,syncPlanarRoad} from './planarRoad.js';
+import {makeWearUniform, roadWearGLSL, asphaltWearGLSL} from './pbrWearV62.js';
 import { applyTougePbr } from "./tougeTextures.js";
 import * as THREE from "three";
 import { randomStream } from "./random.js";
@@ -307,13 +309,14 @@ export function dressRoad(road, width) {
   const lamps=Array.from({length:6},()=>new THREE.Vector3());
   const lampCount={value:0};
   const wet={value:0};
-  m.customProgramCacheKey=()=>"touge-water-film-v6";
+  const wear62=makeWearUniform(m,"road-wear.png");
+  m.customProgramCacheKey=()=>"touge-water-planar-v63";
   m.onBeforeCompile=shader=>{
     shader.uniforms.street={value:lamps};
     shader.uniforms.streetCount=lampCount;
     shader.uniforms.water=wet;
     shader.uniforms.roadWidth={value:width};
-    shader.uniforms.scanned=scanned;
+    shader.uniforms.scanned=scanned;shader.uniforms.v62RoadWear=wear62;
     shader.vertexShader="attribute vec2 bend; varying vec2 vBend, vRoad;\n"+shader.vertexShader
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n vBend=bend;vRoad=uv;");
     shader.fragmentShader=`
@@ -332,7 +335,7 @@ export function dressRoad(road, width) {
         vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(roadHash(i),roadHash(i+vec2(1.,0.)),f.x),mix(roadHash(i+vec2(0.,1.)),roadHash(i+vec2(1.)),f.x),f.y);
       }
-    `+shader.fragmentShader
+    `+roadWearGLSL+shader.fragmentShader
       .replace("#include <roughnessmap_fragment>",`
         vec2 metres=(vRoad-vec2(.5,0.))*roadWidth;
         float side=abs(metres.x);
@@ -353,8 +356,11 @@ export function dressRoad(road, width) {
         float waterZones=roadNoise(metres*vec2(1.43,.17)+vec2(2.4,6.1));
         float waterEdge=1.-smoothstep(.08,.75,edge);
         float pooling=smoothstep(.67,.92,waterZones*.49+fine*.24+rut*.22 +waterEdge*.35-centreRidge*.11);
+        float basin63=puddleNoise63(metres*vec2(.51,.21)+vec2(3.2,2.7));
+        float deep63=max(pooling,smoothstep(.55,.81,basin63*.70+waterZones*.19+rut*.15+waterEdge*.12));
+        float waterMask63=water*(.28+.72*smoothstep(.24,.65,basin63*.69+waterZones*.24+rut*.14));
         float roughnessFactor=mix(.57+.25*grit-.07*rut,.43+.23*grit-.055*rut,water);
-        roughnessFactor=mix(roughnessFactor,.27+.12*grit,water*pooling);
+        roughnessFactor=mix(roughnessFactor,.20+.12*grit,water*deep63);
         float aggregate=clamp((grain-.5)*1.25,-.20,.20);
         diffuseColor.rgb*=mix(vec3(1.7),vec3(.90,.91,.92),scanned)*(.95+.15*coarse+aggregate*.65);
         diffuseColor.rgb*=mix(1.,.70-.095*pooling,water)*(1.-.13*rut);
@@ -399,6 +405,7 @@ export function dressRoad(road, width) {
         float joints=roadPaint(mod(metres.y+.50,1.)-.50,.012,px.y);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.092,.087,.078)*(.57+.36*coarse)*(1.-.46*water),gutter);
         diffuseColor.rgb*=1.-gutter*joints*.49;
+        ${asphaltWearGLSL("metres", "water")}
         float lineChips=(roadNoise(metres*vec2(21.,8.))-0.5)*.021*(1.-smoothstep(.018,.11,px.x));
         float stripe=roadPaint(edge-.63,.069+lineChips,px.x);
         float centreLine=roadPaint(side,.073+lineChips*.65,px.x);
@@ -411,6 +418,9 @@ export function dressRoad(road, width) {
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.70,.65)*(1.-water*.21),white*wear);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.27,.040)*(1.-water*.22),centreLine*wear);
         roughnessFactor=mix(roughnessFactor,mix(.68,.30,water),paintCoverage*.65);
+      `)
+      .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+        normal=roadWearNormal62(-vViewPosition,normal,-wear62.r);
       `)
       .replace("#include <lights_physical_fragment>",`
         #include <lights_physical_fragment>
@@ -439,12 +449,14 @@ export function dressRoad(road, width) {
             float fade=smoothstep(8.,18.,length(delta))*(1.-smoothstep(30.,65.,length(delta)))/(1.+.0018*dot(delta,delta));
             float fresnel=.14+.74*pow(1.-clamp(dot(nonPerturbedNormal,normalize(vViewPosition)),0.,1.),4.);
             float breakUp=.30+.70*mix(grit,grain,.45);
-            outgoingLight+=vec3(1.,.61,.32)*exp(-lobe)*fade*fresnel*breakUp*(.34+.42*pooling)*water;
+            outgoingLight+=vec3(1.,.61,.32)*exp(-lobe)*fade*fresnel*breakUp*(.34+.42*pooling)*water*(1.-.45*roadPlanarStrength);
           }
         }
+        outgoingLight=planarRoadLight63(outgoingLight,metres,waterMask63,deep63,max(white,centreLine),grit,1.-clamp(dot(nonPerturbedNormal,normalize(vViewPosition)),0.,1.));
         // Real shallow cat-eye geometry supplies the localized reflectors.
         #include <opaque_fragment>
       `);
+    injectPlanarRoad(shader);
   };
   let cachedScene=null;
   const sites=[];
@@ -456,7 +468,7 @@ export function dressRoad(road, width) {
     sites.sort((a,b)=>a.distanceToSquared(cameraWorld)-b.distanceToSquared(cameraWorld));
     lampCount.value=Math.min(lamps.length,sites.length);
     for(let i=0;i<lampCount.value;i++) lamps[i].copy(sites[i]);
-    wet.value=scene.userData.weatherBlend??(m.userData.wet?1:0);
+    wet.value=scene.userData.weatherBlend??(m.userData.wet?1:0);syncPlanarRoad(scene,cam);
   };
 }
 

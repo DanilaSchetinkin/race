@@ -1,5 +1,6 @@
+import {registerVolumetricLamp} from './volumetricLight.js';
+import {lampHalo} from './nightBloom.js';
 import { addForestFloor } from "./landscape.js";
-import { preparePassVisibility } from "./passVisibility.js";
 import { applyTougePbr, applyTougeTerrainPbr } from "./tougeTextures.js";
 import { addCones } from "./clipMarkers.js";
 import { addSceneryRoadside, roadsideSiteFootprints } from "./sceneryRoadside.js";
@@ -459,7 +460,6 @@ function addGuardrails(scene, samples, roadHalf) {
     }
   }
   rails.name="Pressed galvanized W-beam rails";posts.name="Round guardrail support posts";caps.name="Post caps";mounts.name="Guardrail mounting blocks";joints.name="W-beam splice plates";
-  for (const mesh of [rails, posts, caps, mounts, joints]) mesh.userData.roadsideRange = Infinity;
   scene.add(rails,posts,caps,mounts,joints);
 }
 
@@ -591,39 +591,12 @@ function addTrees(scene,samples,roadHalf,terrain) {
   plantTrees(scene,[...trees,...low]);
 }
 
-// A little moisture scattering around individual rural luminaires. Unlike
-// uniform screen fog, this inexpensive transparent shell is localized, fades
-// at its edges and endpoints, and is only appreciable in wet weather.
-function localLampMist(scene,origin,aim) {
-  const dir=origin.clone().sub(aim), length=dir.length();
-  if(length<.1)return;
-  const geo=new THREE.ConeGeometry(3.05,length,32,8,true);
-  const mat=new THREE.ShaderMaterial({
-    uniforms:{mistWet:{value:0}},
-    vertexShader:`varying vec3 vN;varying vec3 vToCam; varying vec2 vUV;
-      void main(){vec4 mv=modelViewMatrix*vec4(position,1.);vToCam=-mv.xyz;vN=normalMatrix*normal;vUV=uv;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader:`uniform float mistWet; varying vec3 vN; varying vec3 vToCam; varying vec2 vUV;
-      void main(){float softness=pow(abs(dot(normalize(vN),normalize(vToCam))),1.7);
-        float vertical=sin(3.14159265*vUV.y);vertical=pow(max(0.,vertical),1.2);
-        float distanceFade=1.-smoothstep(27.,66.,length(vToCam));
-        gl_FragColor=vec4(.47,.30,.15,softness*vertical*distanceFade*(.004+.020*mistWet));}`,
-    transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,blending:THREE.AdditiveBlending,toneMapped:false
-  });
-  const beam=new THREE.Mesh(geo,mat);beam.name="Street light rain mist";
-  beam.position.copy(origin).lerp(aim,.5);beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
-  beam.renderOrder=3;
-  let road=null;
-  beam.onBeforeRender=(_,world)=>{road??=world.getObjectByName("touge-asphalt");mat.uniforms.mistWet.value=road?.material?.userData?.wet?1:0;};
-  scene.add(beam);
-}
-
 function addRoadsideLamps(scene, samples, roadHalf) {
-  const lamps = [];
   const poleGeo = new THREE.CylinderGeometry(.065, .105, 6, 8);
   const armGeo = new THREE.CylinderGeometry(.048, .055, 1, 8);
   const headGeo = new THREE.BoxGeometry(.95, .15, .41);
   const steel = new THREE.MeshStandardMaterial({ color: 0x637084, metalness: .48, roughness: .45 });
-  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.02, 1.05) });
+  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.65, 2.35, 1.16) });
   const up = new THREE.Vector3(0,1,0);
   // Sparse rural luminaires, each with a matching physical pool of light.
   // Vary spacing to avoid a regular tunnel of lights through the forest.
@@ -649,16 +622,16 @@ function addRoadsideLamps(scene, samples, roadHalf) {
     head.scale.set(.9,.38,.84);
     head.name = "street-lamp";
     scene.add(pole, arm, hood, head);
+    lampHalo(scene,head.position.clone().add(new THREE.Vector3(0,-.035,0)),0xffc48e,1.65,.20);
     // Shielded road luminaire: directed down and slightly toward the centre,
     // not an omnidirectional bulb that illuminates the treetops and sky.
     const light = new THREE.SpotLight(0xffc48e, 180, 34, .94, .72, 2);
     light.position.copy(end).y -= .22;
     light.target.position.copy(s.point).addScaledVector(s.normal, side*.9);
-    lamps.push(light);
+    light.userData.nearOnly = k%3===2 && Math.abs(bendAt(samples,i+2)) < .15;
     scene.add(light,light.target);
-    localLampMist(scene,light.position,light.target.position.clone().add(new THREE.Vector3(0,.35,0)));
+    registerVolumetricLamp(scene,light.position,light.target.position.clone().add(new THREE.Vector3(0,.18,0)),0xffc48e,{spread:.66,power:.145});
   }
-  return lamps;
 }
 
 function addRoadsideReflectors(scene, samples, roadHalf) {
@@ -681,7 +654,6 @@ function addRoadsideReflectors(scene, samples, roadHalf) {
     }
   }
   posts.count=housings.count=lenses.count=n;posts.name="Reflector rail mounting stems";housings.name="Delineator housings";lenses.name="Amber and white retroreflective lenses";
-  for (const mesh of [posts, housings, lenses]) mesh.userData.roadsideRange = Infinity;
   scene.add(posts,housings,lenses);
 }
 
@@ -795,7 +767,6 @@ function addNightLights(scene, samples) {
   moon.target.position.set((bounds.minX + bounds.maxX) * 0.5, 0, (bounds.minZ + bounds.maxZ) * 0.5);
   scene.add(moon);
   scene.add(moon.target);
-  return moon;
 }
 
 // The two opposing uphill hairpins share the full pass's road and colliders.
@@ -826,7 +797,7 @@ export function createTougeWorld(scene) {
   scene.background = new THREE.Color(0x05070d);
   scene.fog = new THREE.Fog(0x0c121a, 88, 350);
 
-  const moon = addNightLights(scene, samples);
+  addNightLights(scene, samples);
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(420, 420),
@@ -849,9 +820,8 @@ export function createTougeWorld(scene) {
   addForestFloor(scene,samples,roadHalf,terrain);
   addSceneryRoadside(scene, samples, roadHalf, terrain);
   passGate(scene,samples[29],roadHalf);
-  const lamps = addRoadsideLamps(scene, samples, roadHalf);
+  addRoadsideLamps(scene, samples, roadHalf);
   addRoadsideReflectors(scene, samples, roadHalf);
-  preparePassVisibility(scene, moon, lamps);
   addCurveBoards(scene,samples,roadHalf);
 
   const view = findSpawnSample(samples).tangent;

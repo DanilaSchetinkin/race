@@ -1,3 +1,5 @@
+import {nightSignTextures,nightSignMaterial} from './nightSigns.js';
+import {lampHalo} from './nightBloom.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { wanganBatch } from './wanganVisual.js';
@@ -30,17 +32,14 @@ export function wanganLandmarkClear(samples,lot,margin=10.1){
 }
 function panels(scene,name,material,spots,geo=box,shadow=false){return wanganBatch(scene,'Wangan V5 · '+name,material,geo,spots,shadow);}
 function signTexture(title,sub,bg='#28454b',ink='#e8eee1',accent='#d19a57',w=512,h=192){
-  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
-  g.fillStyle=bg;g.fillRect(0,0,w,h);g.fillStyle=accent;g.fillRect(0,h-12,w,12);
-  g.strokeStyle=ink;g.lineWidth=3;g.strokeRect(6,6,w-12,h-18);
-  g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle';g.font=`bold ${h*.39}px sans-serif`;g.fillText(title,w*.5,h*.34,w*.91);
-  g.font=`600 ${h*.18}px Arial`;g.fillText(sub,w*.5,h*.72,w*.91);
-  // print wear at fine scale instead of a perfectly flat digital graphic
-  const r=randomStream(w+h);for(let i=0;i<100;i++){g.fillStyle=i%2?'#ffffff0d':'#081a2212';g.fillRect(r()*w,r()*h,1+r()*4,1+r()*2);}
-  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=6;return tex;
+  return nightSignTextures({title,sub,bg,ink,accent,width:w,height:h,neon:true}).map;
 }
 function sign(scene,name,position,width,height,yaw,texture,em=.27){
-  const m=new T.Mesh(new T.PlaneGeometry(width,height),M(0xffffff,.64,.04,{map:texture,emissiveMap:texture,emissive:0xffffff,emissiveIntensity:em}));
+  const special=/pylon sign|Japanese entrance|market original fascia|original port gate/.test(name);
+  const mask=texture.userData.nightEmission;
+  const material=mask?nightSignMaterial({map:texture,emission:mask},{strength:special?(name.includes('fascia')?1.50:2.20):Math.min(.62,em+.20)}):
+    M(0xffffff,.64,.04,{map:texture,emissiveMap:texture,emissive:0xffffff,emissiveIntensity:em});
+  const m=new T.Mesh(new T.PlaneGeometry(width,height),material);
   m.name='Wangan V5 · '+name;m.position.copy(position);m.rotation.y=yaw;scene.add(m);return m;
 }
 function floorTexture(seed,base='#656969',tile=0){
@@ -113,7 +112,8 @@ function market(scene,lot){
   panels(scene,'market flat roof and canopy',M(0xffffff,.75,.19),roof,box,true);panels(scene,'market cream sign fascia',M(0xffffff,.68),awnings);panels(scene,'market lane paint and enamel band',M(0xffffff,.68,0,{emissive:0x303a2c,emissiveIntensity:.10}),paint);
   panels(scene,'market mullions and cooler frames',M(0xffffff,.48,.31),frames);
   panels(scene,'market display shelves',M(0xffffff,.70,.08),shelves);panels(scene,'market actual products',M(0xffffff,.69,0,{emissive:0x857a66,emissiveIntensity:.13}),stock);panels(scene,'market cashier counter',M(0xffffff,.71,.05),counters);
-  panels(scene,'market fluorescent ceiling tubes',new T.MeshBasicMaterial({color:new T.Color(1.7,1.65,1.4)}),bright);
+  panels(scene,'market fluorescent ceiling tubes',new T.MeshBasicMaterial({color:new T.Color(2.4,2.3,1.95)}),bright);
+  panels(scene,'market neon canopy cores',new T.MeshBasicMaterial({color:new T.Color(3.1,3.1,3.1)}),[I(front+1.548,base+3.68,z,.030,.043,d+.28,0x68ffbe),I(front+1.548,base+3.31,z,.030,.036,d+.24,0xffb05e)]);
   panels(scene,'market actual glass surface',new T.MeshPhysicalMaterial({color:0xbacbcd,roughness:.27,metalness:.015,transparent:true,opacity:.115,depthWrite:false,side:T.DoubleSide}),glass,new T.PlaneGeometry());
   panels(scene,'market parking wheel stops',M(0xffffff,.90),stopBlocks);panels(scene,'market delivery van',M(0xffffff,.31,.16),van,round);panels(scene,'market van windows',M(0xffffff,.23,.15),vanGlass);panels(scene,'market van tyres',M(0xffffff,.88),rubber,cyl);
   panels(scene,'market vending cabinet',M(0xffffff,.60,.09),vending,round);
@@ -121,9 +121,10 @@ function market(scene,lot){
   const logo=signTexture('湾岸マート','WANGAN MART  •  24H','#d9dcce','#28684e','#d28646',768,160);
   sign(scene,'market original fascia',V(front+1.545,base+3.48,z),10.6,.57,Math.PI/2,logo,.55);
   const mast=V(-17.7,base+3.65,z-10.5);panels(scene,'market pylon support',M(0x899490,.60,.21),[I(mast.x,base+1.83,mast.z,.18,3.66,.18,0xffffff)],cyl);
-  panels(scene,'market pylon sign box',M(0x61706c,.66,.08),[I(mast.x,mast.y,mast.z,.15,.80,1.53,0xffffff)]);
-  sign(scene,'market pylon sign',V(mast.x+.082,mast.y,mast.z),1.49,.78,Math.PI/2,signTexture('24h','MARKET','#264c46','#eceddc','#d59154',256,160),.44);
-  flood(scene,'market forecourt lamp',V(front+.62,base+3.16,z-5.0),V(front+5,base,z-5),0xffe6c6,68,17);
+  panels(scene,'market pylon sign box',M(0x61706c,.66,.08),[I(mast.x,mast.y,mast.z,.20,.98,1.83,0xffffff)]);
+  sign(scene,'market pylon sign',V(mast.x+.112,mast.y,mast.z),1.79,.96,Math.PI/2,signTexture('24h','MARKET','#113a37','#f1f8d9','#73fbd1',256,160),.44);
+  lampHalo(scene,V(mast.x+.155,mast.y,mast.z),0x6fffcb,1.6,.16);
+  flood(scene,'market forecourt lamp',V(front+.62,base+3.16,z-5.0),V(front+5,base,z-5),0xffe6c6,78,17);
   flood(scene,'market display spill',V(front-1.75,base+3.12,z+3.0),V(front-4,base+.35,z+3),0xe2ebdd,115,13);
 }
 function station(scene,lot){
@@ -157,7 +158,7 @@ function station(scene,lot){
   panels(scene,'station forecourt',M(0xffffff,.94,0,{map:floorTexture(21,'#8c9290',32)}),[I(lot.x,(GRADE+base)*.5,lot.z,lot.w,base-GRADE,lot.d,0xffffff)],box,true);
   panels(scene,'station stair flights',M(0xffffff,.88,0,{map:floorTexture(31,'#b3b4ad',40)}),steps,box,true);
   panels(scene,'station tactile step edges',M(0xffffff,.92),tile);panels(scene,'station railings',M(0xffffff,.57,.36),rails,cyl);panels(scene,'station handrail uprights',M(0xffffff,.58,.24),posts,cyl);panels(scene,'station support steel and columns',M(0xffffff,.64,.19),posts2);
-  panels(scene,'station elevated platform',M(0xffffff,.88),platform,box,true);panels(scene,'station kiosk walls',M(0xffffff,.86),wall);panels(scene,'station sheltered entrance',M(0xffffff,.70,.10),roof);panels(scene,'station roof lights',new T.MeshBasicMaterial({color:new T.Color(1.48,1.38,1.17)}),bright);
+  panels(scene,'station elevated platform',M(0xffffff,.88),platform,box,true);panels(scene,'station kiosk walls',M(0xffffff,.86),wall);panels(scene,'station sheltered entrance',M(0xffffff,.70,.10),roof);panels(scene,'station roof lights',new T.MeshBasicMaterial({color:new T.Color(2.0,1.88,1.60)}),bright);
   panels(scene,'station window glazing',new T.MeshPhysicalMaterial({color:0xc2d0cd,roughness:.30,transparent:true,opacity:.24,depthWrite:false,side:T.DoubleSide}),glass,new T.PlaneGeometry());
   sign(scene,'station Japanese entrance',V(bx+3.05,base+2.76,bz),5.45,.49,Math.PI/2,signTexture('湾岸駅','WANGAN STATION','#28544e','#f2eee0','#8baa90',640,140),.32);
   sign(scene,'station timetable',V(x+1.45,base+1.68,z+2.4),.85,1.24,Math.PI/2,signTexture('時刻表','LOCAL TRAINS','#325767','#f1f0df','#b9ac75',192,320),.12);
@@ -210,7 +211,7 @@ function terminal(scene,lot){
   panels(scene,'terminal checkpoint booth and canopy',M(0xffffff,.80,.08),structure,box,true);panels(scene,'terminal columns and fence posts',M(0xffffff,.62,.22),posts,cyl);panels(scene,'terminal steel mesh perimeter',M(0xffffff,.68,.31),meshFence,cyl);
   panels(scene,'terminal barrier equipment and trailer corrugation',M(0xffffff,.62,.24),metal);panels(scene,'terminal amber bollards',M(0xffffff,.64,.12),bollards,cyl);panels(scene,'terminal marking and barrier bands',M(0xffffff,.77),mark);
   panels(scene,'terminal truck tractor',M(0xffffff,.40,.16),truck,round);panels(scene,'terminal trailer body',M(0xffffff,.74,.19),trailer,round);panels(scene,'terminal truck tyres',M(0xffffff,.88),rubber,cyl);
-  panels(scene,'terminal window glazing',M(0xffffff,.24,.08,{side:T.DoubleSide}),glass,new T.PlaneGeometry());panels(scene,'terminal shielded fluorescent lights',new T.MeshBasicMaterial({color:new T.Color(1.5,1.52,1.35)}),light);
+  panels(scene,'terminal window glazing',M(0xffffff,.24,.08,{side:T.DoubleSide}),glass,new T.PlaneGeometry());panels(scene,'terminal shielded fluorescent lights',new T.MeshBasicMaterial({color:new T.Color(2.1,2.16,1.86)}),light);
   sign(scene,'terminal original port gate',V(gateX-4.72,base+4.05,z),6.6,.58,-Math.PI/2,signTexture('東京港','TOKYO PORT  /  LOGISTICS','#20554e','#ecede1','#b4c29f',768,160),.24);
   sign(scene,'terminal speed instructions',V(gateX-3.0,base+1.31,z-3.1),.84,.98,-Math.PI/2,signTexture('徐行','SLOW  /  20','#d6d5bd','#263334','#bc9346',192,240),.11);
   flood(scene,'terminal canopy work light',V(gateX-2.1,base+3.75,z),V(gateX-4,base,z),0xd9e6d9,75,20);

@@ -1,3 +1,5 @@
+import {nightSignTextures,nightSignMaterial} from './nightSigns.js';
+import {lampHalo} from './nightBloom.js';
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { randomStream } from "./random.js";
@@ -50,6 +52,7 @@ function concreteFacade(seed,basic="#888c90",style=1) {
 function midFacade(seed, style) {
   const rand=randomStream(seed),c=document.createElement("canvas");
   c.width=512;c.height=1024;const g=c.getContext("2d");
+  const ec=document.createElement("canvas");ec.width=512;ec.height=1024;const eg=ec.getContext("2d");eg.fillStyle="#000000";eg.fillRect(0,0,512,1024);
   const shell=style===0?[46,60,67]:style===1?[91,86,75]:[65,71,73];
   const rgb=(v,k=1)=>"rgb("+v.map(n=>Math.max(0,Math.min(255,Math.round(n*k)))).join(",")+")";
   g.fillStyle=rgb(shell);g.fillRect(0,0,512,1024);
@@ -72,16 +75,23 @@ function midFacade(seed, style) {
       grad.addColorStop(.24,rgb(shade,lit?.74+rand()*.13:.80));
       grad.addColorStop(1,rgb(shade,lit?.38+rand()*.16:.62));
       g.fillStyle=grad;g.fillRect(x+pad,y+8,ww,hh);
+      if(lit){
+        const emission=eg.createLinearGradient(x,y+8,x,y+h-5);
+        emission.addColorStop(0,rgb(shade,.89));emission.addColorStop(.24,rgb(shade,.70));emission.addColorStop(1,rgb(shade,.27));
+        eg.fillStyle=emission;eg.fillRect(x+pad,y+8,ww,hh);
+      }
       // Curtains, mullions and ceiling strips; partial silhouettes are
       // visible as real occupied rooms when the camera approaches a block.
-      g.fillStyle=rgb(shade,lit?.46:.53);g.fillRect(x+pad+ww*.54,y+8,ww*(.15+rand()*.20),hh);
+      const curtainWidth=ww*(.15+rand()*.20);
+      g.fillStyle=rgb(shade,lit?.46:.53);g.fillRect(x+pad+ww*.54,y+8,curtainWidth,hh);
+      if(lit){eg.fillStyle=rgb(shade,.30);eg.fillRect(x+pad+ww*.54,y+8,curtainWidth,hh);}
       if(lit&&rand()<.6){
-        g.fillStyle="#dadecc";g.fillRect(x+pad+ww*.17,y+10,ww*.45,1.8);
-        g.fillStyle=rgb(shade,.30);g.fillRect(x+pad+ww*.13,y+hh*.82,ww*.53,hh*.23);
+        g.fillStyle="#dadecc";g.fillRect(x+pad+ww*.17,y+10,ww*.45,1.8);eg.fillStyle="#eee9d9";eg.fillRect(x+pad+ww*.17,y+10,ww*.45,1.8);
+        g.fillStyle=rgb(shade,.30);g.fillRect(x+pad+ww*.13,y+hh*.82,ww*.53,hh*.23);eg.fillStyle=rgb(shade,.17);eg.fillRect(x+pad+ww*.13,y+hh*.82,ww*.53,hh*.23);
       }
-      g.fillStyle=rgb(shell,.46);g.fillRect(x+pad+ww*.49,y+7,2,hh+1);
+      g.fillStyle=rgb(shell,.46);g.fillRect(x+pad+ww*.49,y+7,2,hh+1);eg.fillStyle="#000000";eg.fillRect(x+pad+ww*.49,y+7,2,hh+1);
       if(style!==0){
-        const by=y+h*.72;g.fillStyle=rgb(shell,.57);g.fillRect(x+pad-3,by,ww+6,h*.20);
+        const by=y+h*.72;g.fillStyle=rgb(shell,.57);g.fillRect(x+pad-3,by,ww+6,h*.20);eg.fillStyle="#000000";eg.fillRect(x+pad-3,by,ww+6,h*.20);
         for(let k=1;k<5;k++){g.fillStyle=rgb(shell,.83);g.fillRect(x+pad+ww*k/5,by,1,hh*.25);}
         g.fillStyle=rgb(shell,1.12);g.fillRect(x,y+h-5,w,2);
       }else{
@@ -95,7 +105,8 @@ function midFacade(seed, style) {
     g.fillStyle=rand()<.5?"#161a1c13":"#9dabad0a";g.fillRect(rand()*512,rand()*1024,1+rand()*2,1+rand()*9);
   }
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=6;
-  return new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0x75808f,emissiveIntensity:.39,roughness:.80});
+  const em=new T.CanvasTexture(ec);em.colorSpace=T.SRGBColorSpace;em.anisotropy=4;
+  return new T.MeshStandardMaterial({map,emissiveMap:em,emissive:0xffffff,emissiveIntensity:1.55,roughness:.80});
 }
 
 function nearestRoad(samples,x,z) {
@@ -172,12 +183,10 @@ function districtSigns(scene,shops,samples) {
   for(const [idx,s] of shops.entries()){
     if(idx>31)break;
     const [ja,en,bg,ink,color]=styles[idx%styles.length],nx=Math.sin(s.yaw),nz=Math.cos(s.yaw),tx=Math.cos(s.yaw),tz=-Math.sin(s.yaw);
-    const c=document.createElement("canvas");c.width=512;c.height=180;const g=c.getContext("2d");
-    g.fillStyle=bg;g.fillRect(0,0,512,180);g.fillStyle=ink;
-    g.font="bold 62px sans-serif";g.fillText(ja,19,75);g.font="bold 33px Arial";g.fillText(en,19,139);
-    g.strokeStyle="#e9e9d8b0";g.lineWidth=3;g.strokeRect(4,4,504,172);
-    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-    const sign=new T.Mesh(new T.PlaneGeometry(Math.min(s.w*.72,6.8),1.1),material(0xffffff,.62,0,{map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.54}));
+    const neon=idx%3!==2,accent='#'+new T.Color(color).getHexString();
+    const tex=nightSignTextures({title:ja,sub:en,bg,ink,accent,width:512,height:180,align:'left',neon});
+    const sign=new T.Mesh(new T.PlaneGeometry(Math.min(s.w*.72,6.8),1.1),nightSignMaterial(tex,{strength:neon?2.45:1.05}));
+    sign.name="Wangan district · distinct sign and neon border";
     sign.position.set(s.x,s.y+.32,s.z);sign.rotation.y=s.yaw;scene.add(sign);
     trim.push(item(s.x+nx*.036,s.y+.88,s.z+nz*.036,Math.min(s.w*.72,6.8)+.09,.12,.19,s.yaw,0x444c4a));
     // A continuous fluorescent lintel above glass. Projecting lamps cast spill
@@ -188,16 +197,13 @@ function districtSigns(scene,shops,samples) {
     }
     const source=new T.Object3D();source.name="wangan-reflection-source";
     source.position.set(s.x+nx*.95,s.y-.98,s.z+nz*.95);
-    source.userData.reflectColor=new T.Color(color).multiplyScalar(.40);
+    source.userData.reflectColor=new T.Color(color).multiplyScalar(.62);
     scene.add(source);
     if(idx%3!==2){
       const vx=s.x+tx*(Math.min(s.w*.38,5.1))+nx*.42,vz=s.z+tz*(Math.min(s.w*.38,5.1))+nz*.42;
-      const vc=document.createElement("canvas");vc.width=96;vc.height=384;const v=vc.getContext("2d");
-      v.fillStyle=bg;v.fillRect(0,0,96,384);v.strokeStyle=ink;v.lineWidth=4;v.strokeRect(4,4,88,376);
-      v.fillStyle=ink;v.font="bold 57px sans-serif";
-      Array.from(ja).slice(0,5).forEach((ch,j)=>v.fillText(ch,18,65+j*68));
-      const vm=new T.CanvasTexture(vc);vm.colorSpace=T.SRGBColorSpace;
-      const vertical=new T.Mesh(new T.PlaneGeometry(.72,2.88),material(0xffffff,.6,0,{map:vm,emissiveMap:vm,emissive:0xffffff,emissiveIntensity:.52,side:T.DoubleSide}));
+      const vt=nightSignTextures({title:ja,bg,ink,accent,width:96,height:384,vertical:true,neon:true});
+      const vertical=new T.Mesh(new T.PlaneGeometry(.72,2.88),nightSignMaterial(vt,{strength:2.55,double:true}));
+      vertical.name="Wangan district · vertical neon sign";
       vertical.position.set(vx,s.y+1.6,vz);vertical.rotation.y=s.yaw+Math.PI*.5;scene.add(vertical);
       trim.push(item(vx,s.y+1.6,vz,.17,3.0,.07,s.yaw,0x40494b));
     }
@@ -210,8 +216,8 @@ function districtSigns(scene,shops,samples) {
     if(nearest.sample.point.y<2&&nearest.distance<35)candidates.push({rank,source,color,nx,nz});
   }
   wanganBatch(scene,"Wangan district · sign casings",material(0xffffff,.62,.20),box,trim);
-  wanganBatch(scene,"Wangan district · fluorescent lintels",new T.MeshBasicMaterial({color:new T.Color(1.24,1.22,1.15)}),box,tubes);
-  wanganBatch(scene,"Wangan district · warm ramen lanterns",new T.MeshBasicMaterial({color:new T.Color(1.5,.9,.52)}),new T.CapsuleGeometry(.5,.4,3,9),lanterns);
+  wanganBatch(scene,"Wangan district · fluorescent lintels",new T.MeshBasicMaterial({color:new T.Color(2.35,2.25,2.10)}),box,tubes);
+  wanganBatch(scene,"Wangan district · warm ramen lanterns",new T.MeshBasicMaterial({color:new T.Color(2.7,1.65,.78)}),new T.CapsuleGeometry(.5,.4,3,9),lanterns);
   // Only nearest meaningful shop spill lights use a real light. Other stores
   // contribute luminous material and reflection markers, without a hundred lights.
   candidates.sort((a,b)=>a.rank-b.rank);
@@ -221,7 +227,7 @@ function districtSigns(scene,shops,samples) {
     if(selected.some(p=>p.source.position.distanceTo(c.source.position)<13))continue;
     // Real shop lintels are shielded, casting downwards across pavement;
     // a bare point source here lit the shop glass and sign from behind.
-    const light=new T.SpotLight(c.color,38,17,Math.PI*.38,.76,2);
+    const light=new T.SpotLight(c.color,49,17,Math.PI*.38,.76,2);
     light.position.copy(c.source.position);light.position.y-=.20;
     light.target.position.copy(light.position).add(V(c.nx*2.6,-2.5,c.nz*2.6));
     light.name="Wangan shielded storefront spill";
@@ -410,19 +416,20 @@ function addTokyoDistrict(scene,samples){
       material(0xffffff,shellRough[i],i===0?.12:0,{map,bumpMap:map,bumpScale:i===0?.04:.075}),box,nearBlocks[i],true);
   }
   wanganBatch(scene,"Wangan district · facade vertical fins",material(0xffffff,.56,.27),box,floorColumns);
-  for(let i=0;i<3;i++){const map=shopGlassMap(i);wanganBatch(scene,"Wangan district · lit shop interiors "+i,new T.MeshBasicMaterial({map,color:new T.Color(.82,.80,.74)}),plane,shopPanes[i]);}
+  for(let i=0;i<3;i++){const map=shopGlassMap(i);wanganBatch(scene,"Wangan district · lit shop interiors "+i,new T.MeshBasicMaterial({map,color:new T.Color(1.25,1.20,1.12)}),plane,shopPanes[i]);}
   for(let i=0;i<3;i++)wanganBatch(scene,"Wangan district · distant buildings "+i,midFacade(19+i*33,i),box,midBlocks[i]);
   wanganBatch(scene,"Wangan district · recessed windows",material(0xffffff,.79,.07),plane,glass);
   const darkWindowMap=nightGlassTexture(480);
-  wanganBatch(scene,"Wangan district · dark room glass",material(0xffffff,.34,.12,{map:darkWindowMap,emissiveMap:darkWindowMap,emissive:0x7293a3,emissiveIntensity:.23,envMapIntensity:.65}),plane,doors);
+  wanganBatch(scene,"Wangan district · dark room glass",material(0xffffff,.34,.12,{map:darkWindowMap,emissiveMap:darkWindowMap,emissive:0x7293a3,emissiveIntensity:.055,envMapIntensity:.50}),plane,doors);
   // Per-instance window colours provide warm and cool variations without lights.
   const roomCanvas=document.createElement("canvas");roomCanvas.width=64;roomCanvas.height=96;
-  const room=roomCanvas.getContext("2d");room.fillStyle="#a9a8a0";room.fillRect(0,0,64,96);
-  room.fillStyle="#d8d6ca";room.fillRect(0,0,64,15);
+  const room=roomCanvas.getContext("2d");room.fillStyle="#a19c90";room.fillRect(0,0,64,96);
+  room.fillStyle="#bcb8ad";room.fillRect(0,0,64,15);
+  room.fillStyle="#f8f3e7";room.fillRect(9,8,45,3);
   for(let i=0;i<16;i++){room.fillStyle=i%3===0?"#9b9b93":"#c3c0b5";room.fillRect(i*4,15,2,81);}
   room.fillStyle="#8b8e88";room.fillRect(0,83,64,13);
   const roomTex=new T.CanvasTexture(roomCanvas);roomTex.colorSpace=T.SRGBColorSpace;
-  wanganBatch(scene,"Wangan district · occupied rooms",new T.MeshBasicMaterial({map:roomTex,color:new T.Color(.80,.75,.70)}),plane,lit);
+  wanganBatch(scene,"Wangan district · occupied rooms",new T.MeshBasicMaterial({map:roomTex,color:new T.Color(2.10,1.96,1.72)}),plane,lit);
   wanganBatch(scene,"Wangan district · inset window frames",material(0xffffff,.76,.13),box,frames);
   wanganBatch(scene,"Wangan district · concrete window sills",material(0xffffff,.88),box,sills);
   wanganBatch(scene,"Wangan district · shop doors and handles",material(0xffffff,.45,.4),box,shopDoors);
@@ -431,7 +438,7 @@ function addTokyoDistrict(scene,samples){
   wanganBatch(scene,"Wangan district · restaurant counters",material(0xffffff,.51),box,shopCounters);
   wanganBatch(scene,"Wangan district · shop shelves",material(0xffffff,.74),box,shopShelves);
   wanganBatch(scene,"Wangan district · merchandise",material(0xffffff,.68,0,{emissive:0x554936,emissiveIntensity:.15}),box,shopStock);
-  wanganBatch(scene,"Wangan district · internal light bars",new T.MeshBasicMaterial({color:new T.Color(1.14,1.07,.91)}),box,shopCeil);
+  wanganBatch(scene,"Wangan district · internal light bars",new T.MeshBasicMaterial({color:new T.Color(2.1,2.0,1.76)}),box,shopCeil);
   wanganBatch(scene,"Wangan district · closed roller shutters",material(0xffffff,.76,.17,{map:nightGlassTexture(481,true),bumpMap:nightGlassTexture(482,true),bumpScale:.035}),plane,shutters);
   const storeGlazing=new T.MeshPhysicalMaterial({color:0x829fa8,roughness:.27,metalness:.05,transparent:true,opacity:.14,depthWrite:false,clearcoat:.21,envMapIntensity:.35});
   const shopSurface=wanganBatch(scene,"Wangan district · transparent storefront glazing",storeGlazing,plane,shopGlass);
