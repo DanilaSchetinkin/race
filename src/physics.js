@@ -1,5 +1,6 @@
 import { wheels, updateWheels, strike } from "./chassis.js";
 import { stock, transmission } from "./drivetrain.js";
+import { integrateRealisticHandling, fullSlipAngle } from "./realisticHandling.js";
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -22,7 +23,9 @@ export function createVehicleState(spec, spawn) {
     roadPitch: 0, roadRoll: 0,
     roll: 0, rollRate: 0, pitch: 0, pitchRate: 0, wheelAngle: 0,
     brakePressure: 0, axleLoad: 0, transition: 0, rearSpin: 0, rearLocked: false, handTime: 0,
-    reverseDelay: 0, throttle: 0, frontLoad: 0,
+    reverseDelay: 0, throttle: 0, frontLoad: 0, sportCounterTime: 0, sportAssistAngle: null, sportSlipRate: 0, sportAssistCorrection: 0,
+    arcadeCounter: 0, arcadeLoad: 0, arcadePivot: 0,
+    rackTime: 0, rackSide: 0, rackKeyTime: 0, rackSlip: null, rackRate: 0,
   };
 }
 
@@ -38,6 +41,7 @@ function slipAngle(long, lat) {
 
 function integrate(s, input, dt, road) {
   const car = s.spec;
+  const realistic=input.handling==="realistic"||input.handling==="sport"||input.handling==="arcade";
   const d = car.drive;
   const sin = Math.sin(s.yaw), cos = Math.cos(s.yaw);
   let long = s.vx * sin + s.vz * cos;
@@ -106,7 +110,7 @@ function integrate(s, input, dt, road) {
   const engineBrake = !hand && !braking && long > 0 ?
     (1 - gas) * cut * smooth(1200, 6100, s.rpm) * d.brakeDrag / Math.sqrt(s.gear) : 0;
   const tap = smooth(7, 14, Math.abs(long)) * Math.abs(steer) * (1 - smooth(0.25, 0.55, s.handTime));
-  const resistance = (hand ? (12 - 5 * tap) * surface : 0.7 + engineBrake + s.syncDrag) * dt;
+  const resistance = (hand ? (realistic ? (3.4-.7*tap) : (12 - 5 * tap)) * surface : 0.7 + engineBrake + s.syncDrag) * dt;
   long = Math.sign(long) * Math.max(0, Math.abs(long) - resistance);
 
   const speed = Math.hypot(long, lat);
@@ -127,6 +131,10 @@ function integrate(s, input, dt, road) {
   const rearGrip = car.rearGrip * s.rearMu * surface * (1 - 0.16 * (tune.rear - 2.2)) * (1 - 0.28 * s.frontLoad) *
     Math.sqrt(1 - (driveSlip * s.rearSpin) ** 2) * (1 - s.lift * forward) *
     (1 + coastLock) * (1 - 0.58 * s.kick);
+  if(realistic){
+    integrateRealisticHandling(s,input,dt,{long,lat,frontGrip,rearGrip,surface,gas,drive});
+    return;
+  }
   const entry = hand ? forward * (1 - smooth(0.42, 0.75, angle)) : 0;
   const slide = forward * smooth(0.14, 0.32, angle);
   const hold = (hand ? 0.35 * gas : drive + 0.48 * drive * (1 - drive)) * slide * (1 - smooth(0.72, 0.98, angle));
@@ -237,7 +245,8 @@ export function stepVehicle(state, input, dt, world) {
   }
   const sin = Math.sin(state.yaw), cos = Math.cos(state.yaw);
   state.speed = Math.hypot(state.vx, state.vz);
-  state.slip = slipAngle(state.vx * sin + state.vz * cos, state.vx * cos - state.vz * sin);
+  const u=state.vx*sin+state.vz*cos,v=state.vx*cos-state.vz*sin;
+  state.slip = (input.handling==="realistic"||input.handling==="sport"||input.handling==="arcade")?fullSlipAngle(u,v):slipAngle(u,v);
   return { crashed, onRoad };
 }
 

@@ -113,3 +113,150 @@ test("parking coach requires a powered arc and a sustained opposite slide",()=>{
     assert.deepEqual(coach.view(),["Связка готова","54 → 54 км/ч","Средний угол 29°"]);
   }
 });
+
+import { fullSlipAngle, tireLateralForce, resolveHandling } from "../src/realisticHandling.js";
+
+const free={kind:"parking",constrain:()=>({crashed:false,onRoad:true})};
+function experiment(speed,holding,steer=1,hand=true,mode="realistic",gas=0){
+  const s=make("kaze");
+  s.vz=speed;s.speed=Math.abs(speed);
+  let peak=0,atHalf,firstFastTurn;
+  for(let i=0;i<360;i++){
+    const on=i<Math.round(holding*120);
+    const input={handling:mode,steer:on?steer:0,handbrake:on&&hand,throttle:gas,tune:{...stock,esp:false}};
+    stepVehicle(s,input,1/120,free);
+    assert.ok([s.x,s.z,s.yaw,s.vx,s.vz,s.slip].every(Number.isFinite));
+    peak=Math.max(peak,Math.abs(s.yaw));
+    if(!atHalf&&Math.abs(s.yaw)>=Math.PI*.98)atHalf=s.speed;
+    if(!firstFastTurn&&Math.abs(s.yaw)>.12)firstFastTurn=i;
+  }
+  return {s,peak,atHalf};
+}
+test("optional realistic handling can rotate past 180 degrees without scripted angle alignment",()=>{
+  const classic=experiment(16,2.5,1,true,"classic");
+  const actual=experiment(16,2.5);
+  assert.ok(classic.peak<Math.PI/2);
+  assert.ok(actual.peak>Math.PI*.98);
+  assert.ok(actual.atHalf>1);
+});
+test("a light input remains a small correction instead of automatically starting a drift",()=>{
+  const res=experiment(15,.3,.16,false,"realistic",.4);
+  assert.ok(res.peak<.35);
+  const straight=experiment(0,3,0,false,"realistic",1);
+  assert.ok(straight.s.speed>10);
+  assert.ok(Math.abs(straight.s.yaw)<.001);
+});
+test("physical tire response dissipates contact slip, rear lock reduces lateral force",()=>{
+  for(const scrub of [-12,-2,.1,2,12]){
+    const f=tireLateralForce(scrub,-8,5,7,0);
+    assert.ok(f*scrub<=0);
+    assert.ok(Math.abs(tireLateralForce(scrub,-8,5,7,.95))<Math.abs(f));
+  }
+  assert.ok(Math.abs(fullSlipAngle(-7,0))>3);
+  assert.ok(Math.abs(fullSlipAngle(8,0))<.001);
+});
+test("realistic mode is confined to local solo sessions",()=>{
+  assert.equal(resolveHandling("realistic","solo",false),"realistic");
+  assert.equal(resolveHandling("realistic","friends",false),"classic");
+  assert.equal(resolveHandling("realistic","solo",true),"classic");
+  assert.equal(resolveHandling("classic","solo",false),"classic");
+});
+
+test("Sport has a quicker initial steering response than Realistic without scripted rotation",()=>{
+  function step(mode){
+    const s=make("kaze");
+    s.vz=15;s.speed=15;
+    for(let i=0;i<18;i++)stepVehicle(s,{steer:.3,throttle:.3,tune:{...stock,esp:false},handling:mode},1/120,free);
+    return s;
+  }
+  const real=step("realistic"),sport=step("sport");
+  assert.ok(Math.abs(sport.steerVisual)>Math.abs(real.steerVisual)*1.05);
+  assert.ok(Math.abs(sport.yawRate)>Math.abs(real.yawRate)*1.05);
+  assert.ok(Math.abs(sport.yaw)<.3);
+});
+test("Sport is stable under modest corrections across cars, yet can turn around",()=>{
+  for(const car of CARS){
+    const s=make(car.id);s.vz=15;s.speed=15;
+    for(let i=0;i<300;i++){
+      stepVehicle(s,{handling:"sport",steer:i<36?.16:0,throttle:.4,tune:{...stock,esp:false}},1/120,free);
+      assert.ok([s.x,s.z,s.yaw,s.speed,s.slip].every(Number.isFinite),car.id);
+    }
+    assert.ok(Math.abs(s.yaw)<.8,car.id+" small input should not spin");
+  }
+  const spin=experiment(22,1.5,1,true,"sport");
+  assert.ok(spin.peak>Math.PI*.98);
+  assert.ok(spin.atHalf>1);
+  assert.equal(resolveHandling("sport","solo",false),"sport");
+  assert.equal(resolveHandling("sport","friends",false),"classic");
+  assert.equal(resolveHandling("sport","solo",true),"classic");
+});
+
+test("Sport keyboard counter taps sustain a drift without forcing its direction",()=>{
+  function arc(digital,gas=.72,pattern=t=>t%.32<.12?-1:0){
+    const s=make("kaze"),v=20,initial=.48;
+    s.vx=-v*Math.sin(initial);s.vz=v*Math.cos(initial);
+    s.speed=v;s.slip=initial;s.yawRate=.6;s.throttle=gas;s.rearSpin=.4;
+    let valid=0,minAngle=Infinity,maxAngle=0;
+    for(let i=0;i<360;i++){
+      stepVehicle(s,{handling:"sport",steer:pattern(i/120,s),digitalSteer:digital,
+        throttle:gas,tune:{...stock,esp:false}},1/120,free);
+      if(s.slip>.16&&s.slip<1.15&&s.speed>8)valid++;
+      minAngle=Math.min(minAngle,s.slip);
+      maxAngle=Math.max(maxAngle,s.slip);
+    }
+    return {s,valid,minAngle,maxAngle};
+  }
+  const quick=arc(true);
+  const old=arc(false);
+  assert.ok(quick.valid>=350&&quick.minAngle>.16&&quick.maxAngle<1.15);
+  assert.ok(quick.valid>old.valid+100);
+  assert.ok(quick.s.speed>12);
+  const held=arc(true,.72,()=>-1);
+  assert.ok(held.s.slip<-.16,"held full countersteer still allows an overcorrection");
+});
+
+test("Sport keyboard shaping does not intervene in drift entry or reverse motion",()=>{
+  for(const speed of [16,-7]){
+    const a=make("kaze"),b=make("kaze");
+    for(const s of [a,b]){s.vz=speed;s.speed=Math.abs(speed);}
+    for(let i=0;i<80;i++){
+      const input={handling:"sport",steer:1,throttle:0,handbrake:speed>0,tune:{...stock,esp:false}};
+      stepVehicle(a,{...input,digitalSteer:true},1/120,free);
+      stepVehicle(b,{...input,digitalSteer:false},1/120,free);
+    }
+    assert.equal(a.yaw,b.yaw);
+    assert.equal(a.speed,b.speed);
+  }
+});
+
+test("optional sport drift aid damps angle changes instead of starting a drift",()=>{
+  function arc(assist,gas=.72,hand=false,initial=.48,headingType="sport"){
+    const s=make("kaze"),v=20;
+    s.vx=-v*Math.sin(initial);s.vz=v*Math.cos(initial);
+    s.speed=v;s.slip=initial;s.yawRate=initial?.6:0;s.throttle=gas;s.rearSpin=initial?.4:0;
+    let valid=0,peak=0,maxAid=0;
+    for(let i=0;i<360;i++){
+      const input={handling:headingType,steer:0,digitalSteer:true,throttle:gas,handbrake:hand,driftAssist:assist,tune:{...stock,esp:false}};
+      stepVehicle(s,input,1/120,free);
+      const a=Math.abs(s.slip);peak=Math.max(peak,a);
+      if(a>.16&&a<1.15&&s.speed>8)valid++;
+      maxAid=Math.max(maxAid,Math.abs(s.sportAssistCorrection||0));
+    }
+    return {s,valid,peak,maxAid};
+  }
+  const old=arc(0),assisted=arc(.85);
+  assert.ok(assisted.valid>=350);
+  assert.ok(assisted.peak<.85&&assisted.peak<old.peak*.8);
+  assert.ok(assisted.maxAid>0);
+  assert.ok(assisted.s.speed>12);
+  const a=arc(.85,.72,false,0),b=arc(0,.72,false,0);
+  assert.equal(a.s.yaw,b.s.yaw);
+  assert.equal(a.s.speed,b.s.speed);
+  assert.equal(a.maxAid,0);
+  const brake=arc(.85,0,true), coast=arc(.85,0);
+  assert.equal(brake.maxAid,0);
+  assert.equal(coast.maxAid,0);
+  const real=arc(.85,.72,false,.48,"realistic");
+  const comparator=arc(0,.72,false,.48,"realistic");
+  assert.equal(real.s.yaw,comparator.s.yaw);
+});

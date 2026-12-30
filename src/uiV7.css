@@ -17,6 +17,20 @@
 #garage .map-option.active,#garage .car-option.active{background:#38291f;border-color:#ff9850;color:#ffbe8e;box-shadow:none;}
 #garage .map-option:is(:hover,:focus-visible),#garage .car-option:is(:hover,:focus-visible){border-color:#ffbe8e;background:#28303a;}
 #garage #party-list{grid-template-columns:repeat(3,minmax(0,1fr));}
+#garage #handling-list{display:grid;grid-template-columns:1.36fr 1fr .8fr .9fr;gap:5px}
+#garage #kit-row:not([hidden]){display:flex;align-items:center;justify-content:space-between;font-size:13px;margin:9px 0 0}
+#garage #chassis-kit{background:#19232e;color:#ffe1c7;border:1px solid #49515d;border-radius:6px;padding:6px 10px;font:inherit}
+#garage #setup label[hidden],#garage #kit-row[hidden]{display:none}
+#garage #transfer-row:not([hidden]){display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;margin-top:8px;min-height:26px}
+#garage #transfer-assist{margin:0;width:17px;height:17px;accent-color:#ff9850}
+@media(max-width:430px){#garage #handling-list{grid-template-columns:1fr 1fr}}
+#garage #handling-list button{display:grid;place-items:center;min-height:36px;font-size:13px;font-weight:700;line-height:1.1;text-align:center;padding:6px 2px}
+#garage #handling-list button[aria-pressed=true]{color:#ffb57e;border-color:#ff9850;background:#35271f}
+#garage #handling-list button:disabled{opacity:.55}
+#garage #handling-tip{color:#bbcad5;font-size:12px;line-height:1.38;margin:6px 0 0}
+#garage #assist-row:not([hidden]){display:flex;align-items:center;gap:8px;margin:9px 0;color:#dfe6ee;font-size:12px}
+#garage #sport-assist{flex:1;min-width:50px;accent-color:#ff9850}
+#garage #assist-value{color:#ffb57e;font-variant-numeric:tabular-nums}
 #garage #map-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;}
 #garage #map-list .map-option,#garage #car-list .car-option{display:grid;grid-template-rows:auto auto;gap:4px;padding:4px 4px 6px;text-align:center;justify-content:stretch;align-items:center;overflow:hidden;}
 #garage .v7-map-thumb,#garage .v7-car-thumb{width:100%;height:65px;object-fit:cover;display:block;border-radius:4px;}

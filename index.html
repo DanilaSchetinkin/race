@@ -114,6 +114,30 @@
             <span>Один Wi-Fi, без интернета.</span>
           </button>
         </div>
+        <div id="handling-controls">
+          <h2>Управление</h2>
+          <div class="map-list" id="handling-list" role="group" aria-label="Управление">
+            <button type="button" class="map-option" data-handling="arcade">Arcade Drift</button>
+            <button type="button" class="map-option" data-handling="realistic">Realistic</button>
+            <button type="button" class="map-option" data-handling="sport">Sport</button>
+            <button type="button" class="map-option" data-handling="classic">Classic</button>
+          </div>
+          <label id="kit-row" hidden>Ходовая
+            <select id="chassis-kit">
+              <option value="drift">Дрифт</option>
+              <option value="factory">Заводская</option>
+              <option value="custom">Своя настройка</option>
+            </select>
+          </label>
+          <label id="transfer-row" hidden>
+            <input id="transfer-assist" type="checkbox"> Помощь рулём при перекладке
+          </label>
+          <label id="assist-row" hidden>Помощь при заносе
+            <input id="sport-assist" type="range" min="0" max="100" step="5" value="85">
+            <output id="assist-value" for="sport-assist">85%</output>
+          </label>
+          <p id="handling-tip" aria-live="polite"></p>
+        </div>
         <div id="party-panel" class="party-panel hidden">
           <div class="party-actions">
             <button id="create-room-btn" class="ghost-btn" type="button">Создать комнату</button>

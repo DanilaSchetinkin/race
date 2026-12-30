@@ -51,11 +51,11 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
   let spec, track, recordKey, record, rain, frames, elapsed, lastScore, earned, lastSample;
   let mode = "", replayTime = 0, savedCamera, baseScore, playback, runMesh, online;
   let ghost, samplePeriod = .049;
-  function show(car, world, wet) {
+  function show(car, world, wet, profileKey="") {
     spec = car;
     track = world;
     rain = wet;
-    recordKey = [car.id, world.recordId || world.kind, wet ? "wet" : "dry"].join(".");
+    recordKey = [car.id, (world.recordId || world.kind)+profileKey, wet ? "wet" : "dry"].join(".");
     record = normalizeRecord(read(recordKey, {}));
     const title = world.sector ? "Сектор" : "Круг";
     el("best").textContent = title + (record.time ? " " + format(record.time) : " ещё не пройден") +
@@ -72,7 +72,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
       account.cash -= prices[car.id];
       account.cars[car.id] = {};
       save("career", account);
-      show(car, world, wet);
+      show(car, world, wet, profileKey);
     };
     el("engine").replaceChildren();
     if (!owned) return;
@@ -91,7 +91,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
         owned[key] = level + step;
         owned[key + 'Setting'] = owned[key];
         save("career", account);
-        show(car, world, wet);
+        show(car, world, wet, profileKey);
       };
       row.append(btn);
       el("engine").append(row);

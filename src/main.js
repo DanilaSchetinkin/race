@@ -1,6 +1,7 @@
 import {mergeStaticRoots} from './staticMergeV7.js';
 import {disposeTrees,boundedPromiseCache} from "./resourcesV7.js";
 import {createCaptureBudget,createShadowBudget} from "./frameBudgetV7.js";
+import {resolveHandling} from "./realisticHandling.js";
 import {VolumetricLightPass} from "./volumetricLight.js";
 import {createPlanarRoadReflection} from "./planarRoad.js";
 import { createCoach } from "./coach.js";
@@ -202,6 +203,44 @@ const MODES = [
 const hairpins = { id: "hairpins", name: "Две шпильки · 169 м", infinite: false,
   blurb: "Разгон на W. У конца красных полос зажмите A и коротко нажмите пробел. На дуге держите Shift + W. Для перекладки нажмите D. T — заново." };
 const params = new URLSearchParams(location.search);
+const profiles={arcade:"Arcade Drift",realistic:"Realistic",sport:"Sport",classic:"Classic"};
+const handlingList=document.getElementById("handling-list");
+const assist=document.getElementById("sport-assist");
+const assistValue=document.getElementById("assist-value");
+const transferAssist=document.getElementById("transfer-assist");
+const transferChoices=new Map();
+let preference=Object.hasOwn(profiles,params.get("handling"))?params.get("handling"):"realistic";
+if(params.has("assist")&&Number.isFinite(+params.get("assist")))assist.value=params.get("assist");
+let activeHandling="classic",activeAssist=0,activeTransfer=false;
+const chosenHandling=()=>resolveHandling(preference,partyMode,!!net?.active);
+function profileKey(){
+  const profile=chosenHandling();
+  if(profile==="realistic")return ".realistic."+document.getElementById("chassis-kit").value+(transferAssist.checked?".transfer.v2":"");
+  return profile==="classic"?"":profile==="sport"?".sport.assist-"+assist.value:".arcade.v1";
+}
+function showHandling(){
+  const solo=partyMode==="solo"&&!net?.active;
+  const current=chosenHandling();
+  const kit=document.getElementById("chassis-kit").value;
+  const defaultAssist=params.has("transfer")?params.get("transfer")==="1":kit==="drift";
+  transferAssist.checked=transferChoices.get(selected.id+"."+kit)??defaultAssist;
+  for(const button of handlingList.children){
+    const active=button.dataset.handling===current;
+    button.classList.toggle("active",active);
+    button.setAttribute("aria-pressed",String(active));
+    button.disabled=!solo;
+  }
+  document.getElementById("assist-row").hidden=current!=="sport";
+  document.getElementById("kit-row").hidden=current!=="realistic";
+  document.getElementById("transfer-row").hidden=current!=="realistic";
+  assistValue.value=assist.value+"%";
+  document.getElementById("handling-tip").textContent=!solo?"Для всех участников включён Classic.":
+    current==="realistic"&&transferAssist.checked?"В заносе смени A на D или наоборот. Держи до смены стрелки и угла 20–25°. Короткое нажатие поправит дугу.":
+    current==="realistic"?selected.name+" · Шины "+setup().front.toFixed(1)+" / "+setup().rear.toFixed(1)+" бар · Блокировка "+setup().diff+"% · Выворот "+setup().lock+"°":
+    current==="arcade"?"Shift + W — держать занос. Полный газ с вывернутым рулём может развернуть машину.":
+    current==="sport"?"Помощь сглаживает занос под газом, пока отпущен ручник.":
+    "Исходная физика Drift King. Доступна и в сетевых заездах.";
+}
 const practiceLink = params.get("practice") === "s15" && !params.has("room");
 
 const fx = createFx(scene);
@@ -225,7 +264,7 @@ const updateRain = createRain(scene);
 const raining = () => selectedMap.id === "touge" && wet();
 const rainVisible = () => rainEnabled(raining());
 onWeather(enabled => {
-  garageTools.show(selected, course, raining());
+  garageTools.show(selected, course, raining(),profileKey());
   if (net?.host) net.setSession({ wet: enabled });
 });
 
@@ -403,6 +442,8 @@ function availableModes() {
 }
 
 function renderGarage() {
+  showSetup(selected.id, selectedMap.id === "touge", guestLocked(), chosenHandling()==="realistic");
+  showHandling();
   coachOption.hidden=world.kind!=="parking" || partyMode!=="solo" || !!net?.active;
   preview(course,selected,selectedMap);
   garage.querySelector(".current-car").textContent = selected.name;
@@ -414,8 +455,7 @@ function renderGarage() {
     selectedMode = MODES[1];
     rebuildLapEvent();
   }
-  if (!playing) garageTools.show(selected, course, raining());
-  showSetup(selected.id, selectedMap.id === "touge", guestLocked());
+  if (!playing) garageTools.show(selected, course, raining(),profileKey());
   document.getElementById("wangan-weather").hidden=selectedMap.id!=="wangan";
   renderParty();
   mapList.innerHTML = MAPS.map(
@@ -673,13 +713,17 @@ function resetRun() {
 
 function startDrive() {
   if (!canStartDrive()) return;
+  activeHandling=chosenHandling();
+  activeTransfer=activeHandling==="realistic"&&transferAssist.checked;
+  activeAssist=activeHandling==="sport"?assist.valueAsNumber/100:0;
+  carNameEl.textContent=selected.name+" · "+profiles[activeHandling];
   closePauseV7(false);
   captureBudget.reset();shadowBudget.reset();
   touchInput.clear();
   resetRun();
   coach=!coachOption.hidden && document.getElementById("coach-toggle").checked ? createCoach() : null;
   eventLabel.parentElement.classList.toggle("training",!!coach);
-  garageTools.show(selected, course, raining());
+  garageTools.show(selected, course, raining(),profileKey());
   garageTools.begin(mesh, Boolean(net?.active));
   duelLabel.textContent = "";
   duelStart = net?.host ? Date.now() : net?.session().start || Date.now();
@@ -741,6 +785,7 @@ function readInput() {
   const partial = keys.has("ShiftLeft") || keys.has("ShiftRight");
   const gas = keys.has("KeyW") || keys.has("ArrowUp") || touch.gas;
   const stop = keys.has("KeyS") || keys.has("ArrowDown") || touch.brake;
+  input.digitalSteer=Boolean(left||right);
   input.steer = left || right ? Number(left) - Number(right) : pad?.steer || 0;
   input.throttle = gas ? (partial ? selected.drive.arcThrottle : 1) : pad?.throttle || 0;
   input.brake = stop ? (partial ? 0.4 : 1) : pad?.brake || 0;
@@ -829,7 +874,8 @@ function flushScoreHud(){
   comboEl.textContent = `Комбо x${result.combo}`;
   speedEl.textContent = String(Math.round(Math.abs(state.speed) * 3.6));
   const deg=Math.round(Math.abs(state.slip)*180/Math.PI);
-  angleEl.textContent=`${deg}°`;
+  const side=activeTransfer && !state.reverse && deg>=4 && deg<90 ? (state.slip>0?"←":"→") : "";
+  angleEl.textContent=`${side}${deg}°`;
   meterFill.style.width=`${Math.min(100,(deg/70)*100)}%`;
 }
 
@@ -919,6 +965,9 @@ function tick(now) {
   readInput();
 
   if (playing && meshIsReady()) {
+    input.handling=resolveHandling(activeHandling,partyMode,!!net?.active);
+    input.transferAssist=activeTransfer && input.handling==="realistic";
+    input.driftAssist=input.handling==="sport"?activeAssist:0;
     input.tune = { ...setup(), ...garageTools.parts() };
     input.wet = raining();
     const impact = net?.active ? bumpRemotes(now) : 0;
@@ -1056,6 +1105,27 @@ carList.addEventListener("click", (event) => {
   if (car) setCar(car);
 });
 
+handlingList.addEventListener("click",event=>{
+  const button=event.target.closest("[data-handling]");
+  if(!button||button.disabled||playing)return;
+  preference=button.dataset.handling;
+  renderGarage();
+});
+assist.addEventListener("input",()=>{assistValue.value=assist.value+"%";});
+assist.addEventListener("change",()=>{if(!playing)renderGarage();});
+document.getElementById("chassis-kit").addEventListener("change",renderGarage);
+transferAssist.addEventListener("change",()=>{
+  transferChoices.set(selected.id+"."+document.getElementById("chassis-kit").value,transferAssist.checked);
+  refreshKit();
+});
+function refreshKit(){
+  if(!playing&&chosenHandling()==="realistic"){
+    showHandling();
+    garageTools.show(selected,course,raining(),profileKey());
+  }
+}
+document.getElementById("setup").addEventListener("change",refreshKit);
+document.getElementById("stock").addEventListener("click",refreshKit);
 startBtn.addEventListener("click", startDrive);
 againBtn.addEventListener("click", startDrive);
 garageBtn.addEventListener("click", showGarage);
@@ -1367,6 +1437,7 @@ window.__race = () => ({
   mode: selectedMode.id,
   kind: world.kind,
   cameraMode,
+  handling:playing?input.handling:chosenHandling(),
   touch: touchEl?.className,
   room: net?.code || "",
   host: Boolean(net?.host),
