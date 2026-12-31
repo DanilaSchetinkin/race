@@ -1,3 +1,4 @@
+import {bindVehicleDetail} from "./vehicleDetail.js";
 import {mergeStaticRoots} from './staticMergeV7.js';
 import {disposeTrees,boundedPromiseCache} from "./resourcesV7.js";
 import {createCaptureBudget,createShadowBudget} from "./frameBudgetV7.js";
@@ -9,7 +10,7 @@ import { preview } from "./preview.js";
 import { createScoreTotals } from "./scoreTotals.js";
 import { createFeedback } from "./feedback.js";
 import { initTextures } from "./loadModel.js";
-import { fleet, loadFleetCar, installInterior } from "./fleet.js";
+import { fleet, loadFleetCar, installInterior, preloadCockpit } from "./fleet.js";
 import { DRIVER, nextCamera, createDriverView } from "./driverView.js";
 import { createRearMirror } from "./cockpitMirror.js";
 import { createSideMirrors } from "./sideMirrorsV5.js";
@@ -115,7 +116,7 @@ const touchEl = document.querySelector("#touch");
 const mobileRenderDevice=isMobileRenderDevice();
 let renderer;
 try{
-  renderer=new THREE.WebGLRenderer({canvas,antialias:!mobileRenderDevice});
+  renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:"high-performance"});
 }catch(error){
   startBtn.disabled=true;
   loadStatusEl.hidden=false;
@@ -285,6 +286,8 @@ onWeather(enabled => {
 let selectedMap = practiceLink ? MAPS.find(map => map.id === "touge") : MAPS[0];
 let selectedMode = practiceLink ? hairpins : MODES[1];
 let partyMode = "solo";
+// Fetch the cockpit during construction of the initial track.
+if(!practiceLink || !["moon","night"].includes(params.get("body")))preloadCockpit();
 let world = selectedMap.create(scene);
 if(world.kind!=="wangan")scene.userData.v7Merged=mergeStaticRoots(scene);
 let course, lapEvent;
@@ -523,6 +526,8 @@ function clearWorldScene() {
   const drop=scene.children.filter(child=>!child.userData.keep);
   for(const child of drop)scene.remove(child);
   disposeTrees(drop,[scene,...cachedLocalRoots]);
+  delete scene.userData.upgradeConcrete;
+  delete scene.userData.parkingMaterials;
   scene.fog=null;scene.userData.volumetricLamps=[];scene.background=null;
 }
 function setMap(map) {
@@ -532,7 +537,7 @@ function setMap(map) {
   planarRoad.invalidate();
   clearWorldScene();
   world = selectedMap.create(scene);
-  if(world.kind!=="wangan")scene.userData.v7Merged=mergeStaticRoots(scene);
+  scene.userData.v7Merged=world.kind==="wangan"?null:mergeStaticRoots(scene);
   applyMapLook(scene, renderer, bloom, selectedMap.id);
   nightGrade.setMap(selectedMap.id);
   scene.userData.wanganWetness=undefined;
@@ -542,6 +547,7 @@ function setMap(map) {
   for (const child of scene.children) {
     if (child.userData.keep && child !== mesh.group && !child.userData.remote) child.visible = false;
   }
+  if(!playing&&meshReady)prepareGarage();
   if (net?.host && !applyingSession) net.setSession({ map: map.id });
   renderGarage();
 }
@@ -552,12 +558,49 @@ function setLoadStatus(text) {
 }
 
 function meshIsReady() {
-  return meshReady && mesh?.wheels?.length;
+  return garageWarm && meshReady && mesh?.wheels?.length;
 }
 
 function canStartDrive() {
   if (!meshIsReady() || (guestLocked() && net.session().phase !== "drive")) return false;
   return !isDuel() || !net.host || net.roster().length === 2;
+}
+
+// Prepare the visible exterior for the same target used by RenderPass.
+// Keep the menu interactive while the driver compiles the shaders.
+async function warmGarage(){
+  if(!renderer.extensions.has("KHR_parallel_shader_compile"))return;
+  const visible=new THREE.Group();
+  scene.traverseVisible(node=>{
+    if(node.material)visible.children.push(node); // Read-only view, no reparenting.
+  });
+  const previous=renderer.getRenderTarget();
+  let ready;
+  try{
+    renderer.setRenderTarget(composer.readBuffer);
+    ready=renderer.compileAsync(visible,camera,scene);
+  }finally{
+    renderer.setRenderTarget(previous);
+  }
+  await ready;
+}
+
+let garageWarm=false;
+let preparation=0,carWarning="";
+async function prepareGarage(){
+  const ticket=++preparation;
+  garageWarm=false;
+  startBtn.disabled=true;
+  setLoadStatus("Подготовка графики…");
+  updateLocalLights(scene,camera,performance.now());
+  try{await warmGarage();}catch(error){console.warn("Shader warm-up skipped",error);}
+  if(ticket!==preparation)return;
+  garageWarm=true;
+  scene.userData.v7LightTime=-Infinity;
+  if(!meshReady)return;
+  setLoadStatus(carWarning);
+  startBtn.disabled=!canStartDrive();
+  if(net?.active && net.session().phase==="drive" && !playing && !guestParked)startDrive();
 }
 
 async function setCar(car) {
@@ -579,6 +622,8 @@ async function setCar(car) {
       return {mesh:nextMesh,warning,applyStyle:bindStyle(nextMesh.group,car,nextMesh)};
     });
     if(token!==meshToken)return;
+    mesh.detail?.restore();
+    nextMesh.detail??=bindVehicleDetail(nextMesh,car.id);
     styling.show(car.id,applyStyle);
     mirror(null);sideMirrors(null);captureBudget.reset();
     mesh.setInterior?.(false);
@@ -589,15 +634,17 @@ async function setCar(car) {
     scene.add(mesh.group);applySceneQuality(scene);
     state = createVehicleState(selected, currentSpawn());
     syncVehicleMesh(mesh, state, 0);
-    meshReady = true;
-    setLoadStatus(warning);
+    meshReady=true;
+    carWarning=warning;
+    if(!playing)prepareGarage();
+    else setLoadStatus(warning);
     if (net?.active) net.setProfile({ car: selected.id, name: net.host ? "Хост" : "Друг" });
   } catch (error) {
     if (token !== meshToken) return;
     console.error(error);
     setLoadStatus(`${selected.name} · ${error.message}. Нажмите на машину для повтора.`);
   } finally {
-    if (token === meshToken) {
+    if (token === meshToken && garageWarm) {
       startBtn.disabled = !canStartDrive();
       if (meshIsReady() && net?.active && net.session().phase === "drive" && !playing) startDrive();
     }
@@ -618,6 +665,7 @@ function frameGarage() {
 }
 
 function showGarage() {
+  mesh.detail?.restore();
   mesh.lifted=false;
   closePauseV7(false);
   captureBudget.reset();shadowBudget.reset();mirror(null);sideMirrors(null);
@@ -687,6 +735,7 @@ function changeCamera(direct = false) {
 }
 let clearance = Infinity;
 function snapCamera() {
+  if(cameraMode===DRIVER)mesh.detail?.restore();
   mesh.setInterior?.(cameraMode === DRIVER);
   hud.classList.toggle("driver", cameraMode === DRIVER);
   chase.reset(state);
@@ -924,6 +973,12 @@ function updateVisualRoad(dt){
 }
 function renderRoadReflection(now,quality,dt,anchor=state){
   const water=world.kind==="wangan"?(scene.userData.wanganWetness??.94):world.kind==="touge"?(scene.userData.weatherBlend??0):0;
+  if(quality==="low"){
+    // Keep the road shader and weather, skip the extra scene camera.
+    planarRoad.invalidate();
+    contactAO.setRoad(world,anchor,raining(),scene.userData.weatherBlend,0,water);
+    return;
+  }
   const roadY=world.nearest(anchor.x,anchor.z,anchor.y||0)?.sample?.point?.y??(anchor.y||0);
   volume.setContext(world.kind,roadY,water,quality);
   const strength=planarRoad(world,anchor,camera,now,quality,water,dt,()=>captureBudget.claim("road"));
@@ -932,6 +987,8 @@ function renderRoadReflection(now,quality,dt,anchor=state){
 let lastGarageDraw=-Infinity;
 function tick(now) {
   if(contextSuspended){lastTime=now;requestAnimationFrame(tick);return;}
+  // Avoid compiling the whole scene twice (with and without headlamps).
+  if(!garageWarm){lastTime=now;requestAnimationFrame(tick);return;}
   if(!playing&&!garageTools.active&&now-lastGarageDraw<(mobileRenderDevice&&innerWidth<innerHeight?200:33)){requestAnimationFrame(tick);return;}
   if(!playing)lastGarageDraw=now;
   captureBudget.begin();
@@ -943,9 +1000,10 @@ function tick(now) {
   updateVisualRoad(dt);
   if(playing&&!finished&&!garageTools.active)updateAutoQuality(dt*1000,renderer,composer,bloom,scene);
   const q=getQuality(),qualityName=q.name;
-  updateLocalLights(scene,camera,now);
+  if(playing||garageTools.active)updateLocalLights(scene,camera,now);
   const qualityStatus=document.getElementById("quality-status");if(qualityStatus&&qualityStatus.textContent!==qualityLabel())qualityStatus.textContent=qualityLabel();
   const endPerf=()=>performancePanel.enabled&&performancePanel.end({map:world.kind,quality:qualityName,car:selected.id,camera:cameraMode,wet:raining(),playing,mode:garageTools.active?"photo/replay":finished?"finished":"normal"});
+  volume.enabled=q.name!=="low";
   lens.enabled=q.lens;
   contactAO.enabled=q.contactAO;
   contactAO.setQuality(q.contactTier);
@@ -956,6 +1014,8 @@ function tick(now) {
   lens.uniforms.time.value+=dt;
   lens.uniforms.wiperPhase.value=mesh?.wiperPhase?.()||0;
   if (garageTools.active) {
+    mesh.detail?.restore();
+    for(const remote of remotes.list())remote.mesh.detail?.restore();
     updateRain(raining(), camera, dt, 0, rainVisible(), world);
     updateNightShadows(scene,camera,null,qualityName);
     renderer.shadowMap.needsUpdate=q.shadows&&shadowBudget.claim(now,qualityName,world,playing?state:camera.position,state.yaw);
@@ -1054,6 +1114,7 @@ function tick(now) {
       course.spawn.z - 5.1 * distance,
     );
     camera.lookAt(course.spawn.x, (course.spawn.y || 0) + 0.85, course.spawn.z);
+    updateLocalLights(scene,camera,now);
     mesh.group.rotation.y = state.yaw + (inspect.hidden ? Math.sin(now * 0.0004) * 0.12 : turn.valueAsNumber * Math.PI / 180);
     if (net?.active) {
       net.sendPose({
@@ -1073,8 +1134,10 @@ function tick(now) {
   if (net?.active && !net.host && !playing && !guestParked && meshIsReady() && net.session().phase === "drive") {
     startDrive();
   }
+  if(playing&&cameraMode!==DRIVER)mesh.detail?.update(camera.position.distanceTo(mesh.group.position));
   remotes.update(dt);
   for (const remote of remotes.list()) {
+    remote.mesh.detail?.update(playing?camera.position.distanceTo(remote.mesh.group.position):0);
     const pose = remote.pose;
     if (!pose.ready) continue;
     const drifting = pose.speed > 8 && Math.abs(pose.slip) > 0.16 && Math.abs(pose.slip) < 1.15;
@@ -1249,7 +1312,7 @@ net = onlineNet;
 
 async function switchPartyMode(nextMode) {
   if (nextMode === partyMode) return;
-  if (net?.active) {
+  if (net?.active || net?.status==="connecting") {
     await net.leave();
     remotes.clear();
     sessionStorage.removeItem(ROOM_KEY);
@@ -1430,7 +1493,7 @@ window.__roadReflection=()=>planarRoad.stats();
 window.__nightBloom=()=>bloom.stats();
 window.__nightVolume=()=>volume.stats();
 window.__nightGrade=()=>nightGrade.stats();
-window.__v7Performance=()=>({cache:localModels.size,merged:scene.userData.v7Merged,capture:captureBudget.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures,quality:getQuality().name,draw:{...renderer.info.render},canvas:[renderer.domElement.width,renderer.domElement.height]});
+window.__v7Performance=()=>({vehicle:mesh?.detail?.stats(),cache:localModels.size,merged:scene.userData.v7Merged,capture:captureBudget.stats(),geometry:renderer.info.memory.geometries,textures:renderer.info.memory.textures,quality:getQuality().name,draw:{...renderer.info.render},canvas:[renderer.domElement.width,renderer.domElement.height]});
 // Optional, explicitly requested QA captures from the real game scene.
 // Never active during ordinary gameplay, no scene replacement or art overlay.
 if(new URLSearchParams(location.search).get("bloomQA")==="1"){

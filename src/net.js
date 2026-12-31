@@ -1,5 +1,4 @@
 import {cleanPose} from './netValidationV7.js';
-import { joinRoom } from "trystero";
 
 const APP_ID = "danilaschetinkin.github.io/race";
 const MAX_PLAYERS = 4;
@@ -227,6 +226,7 @@ export function createNet(handlers = {}) {
     handlers.onRoster?.(roster());
   }
 
+  let connectionAttempt=0;
   async function connect(nextCode, asHost) {
     await leave();
     code = normalizeRoomCode(nextCode);
@@ -238,6 +238,17 @@ export function createNet(handlers = {}) {
     host = asHost;
     emitStatus("connecting", asHost ? "Создаём комнату…" : "Подключаемся к комнате…");
 
+    const attempt=++connectionAttempt;
+    let joinRoom;
+    try {
+      ({joinRoom} = await import("trystero"));
+      if(attempt!==connectionAttempt)return false;
+    } catch {
+      if(attempt!==connectionAttempt)return false;
+      await leave();
+      emitStatus("error", "Не загрузился сетевой модуль. Проверьте соединение и обновите страницу.");
+      return false;
+    }
     room = joinRoom(
       {
         appId: APP_ID,
@@ -351,6 +362,7 @@ export function createNet(handlers = {}) {
   }
 
   async function leave() {
+    connectionAttempt++;
     const current = room;
     clearTimeout(claimTimer);
     claimTimer = 0;

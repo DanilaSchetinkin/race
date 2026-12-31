@@ -1,3 +1,4 @@
+import {mergeStaticRoots} from "./staticMergeV7.js";
 import {protectResource} from './resourcesV7.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -291,10 +292,16 @@ export function enhanceCockpit(root,spec,originalUpdate){
     }
     if(style.wheel!=='four'){const wrap=mesh(hub,steeringCenterWrapGeometry(),new T.MeshStandardMaterial({color:0xb72d25,roughness:.82,side:T.DoubleSide}),0,0,0);wrap.name='Steering center stitched leather wrap';}
     // Visible stitching on the inner leather radius.
-    for(let i=0;i<42;i++){const a=i/42*Math.PI*2,x=.061*Math.cos(a),y=.061*Math.sin(a);if(style.wheel==='sport'&&y<-.054)continue;const stitch=box(hub,m.thread,x,y,.005,.003,.001,.001,.0003);stitch.rotation.z=a+Math.PI/2;}
+    const stitchGeo=new T.BoxGeometry(.003,.001,.001);
+    for(let i=0;i<42;i++){const a=i/42*Math.PI*2,x=.061*Math.cos(a),y=.061*Math.sin(a);if(style.wheel==='sport'&&y<-.054)continue;const stitch=mesh(hub,stitchGeo,m.thread,x,y,.005);stitch.rotation.z=a+Math.PI/2;}
   }
+  // Keep the animated pivots separate. Their static child geometry is shared across cars.
+  const batch=group=>mergeStaticRoots(group,Infinity,{release:false});
+  for(const child of detail.children)if(child.isGroup&&child.name.endsWith("pedal visual"))batch(child);
+  if(steeringHub)batch(steeringHub);
+  batch(detail);
   const driver=attachCockpitDriverV3(root,detail,steeringHub,spec);
-  const updater=(state,visualDt)=>{originalUpdate?.(state);if(root.visible&&detail.visible){for(const fn of updates)fn(state||{});driver.update(state||{},visualDt);}};
+  const updater=(state,visualDt)=>{if(root.visible)originalUpdate?.(state);if(root.visible&&detail.visible){for(const fn of updates)fn(state||{});driver.update(state||{},visualDt);}};
   updater({rpm:900,speed:0,gear:1});
   return {update:updater,setVisible:active=>{detail.visible=active;driver.setVisible(active)},detail,get wiperPhase(){return driver.phase;}};
 }

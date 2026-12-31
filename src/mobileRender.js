@@ -15,8 +15,11 @@ export function resolveInitialQuality(saved,mobile=isMobileRenderDevice()){
 export function readSavedRenderQuality(storage){
   try{
     const value=JSON.parse((storage??globalThis.localStorage)?.getItem("dk.options")||"null")?.quality;
-    return names.has(value)?value:undefined;
+    return value==="auto"||names.has(value)?value:undefined;
   }catch{return undefined;}
+}
+export function renderPreference(saved){
+  return names.has(saved) ? saved : "auto";
 }
 export const MOBILE_RENDER_BUDGET=Object.freeze({
   low:Object.freeze({pixelRatio:1,maxPixels:450000,shadowSize:0,aa:"fxaa",contactAO:false,contactTier:"medium",lens:false}),

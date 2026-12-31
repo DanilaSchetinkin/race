@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 // Only anonymous, leaf, nonanimated root meshes with a standard opaque
 // material. Never merge lights, cone groups, named road meshes, callbacks,
 // transparent glass, custom shader attributes or vehicle objects.
-export function mergeStaticRoots(scene,cell=65){
+export function mergeStaticRoots(scene,cell=65,{release=true}={}){
  const groups=new Map();
  for(const o of scene.children){
   if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||o.name||o.children.length||!o.visible||Object.keys(o.userData).length||o.geometry.morphAttributes.position||Array.isArray(o.material)||o.material.transparent||o.material.onBeforeCompile!==T.Material.prototype.onBeforeCompile)continue;
@@ -22,6 +22,7 @@ export function mergeStaticRoots(scene,cell=65){
   scene.add(mesh);created++;
   for(const o of items){scene.remove(o);originals.add(o.geometry);removed++;}
  }
+ if(!release)return {removed,created};
  // Some source geometry is shared by remaining nodes or other sectors.
  const retained=new Set();scene.traverse(o=>{if(o.geometry)retained.add(o.geometry);});
  for(const g of originals)if(!retained.has(g))g.dispose();

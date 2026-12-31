@@ -1,3 +1,4 @@
+import { segmentIndex, makeNearest } from "./routeIndex.js";
 import {registerVolumetricLamp} from './volumetricLight.js';
 import {lampHalo} from './nightBloom.js';
 import { addForestFloor } from "./landscape.js";
@@ -471,15 +472,9 @@ function terrainModel(samples, roadHalf) {
   const heights=new Float32Array((cols+1)*(rows+1));
   // Distance and grade interpolate along actual road segments, eliminating
   // artificial ledges from jumping between nearest sample nodes.
+  const locate=segmentIndex(samples,0);
   function nearest(x,z){
-    let best=Infinity,by=0,bx=0,bz=0;
-    for(let i=0;i<samples.length;i++){
-      const a=samples[i].point,b=samples[(i+1)%samples.length].point;
-      const dx=b.x-a.x,dz=b.z-a.z;
-      const u=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
-      const px=a.x+u*dx,pz=a.z+u*dz,d=(x-px)**2+(z-pz)**2;
-      if(d<best){best=d;by=a.y+(b.y-a.y)*u;bx=px;bz=pz;}
-    }
+    const {x:bx,y:by,z:bz,cost:best}=locate(x,z);
     const nx=x-bx,nz=z-bz, cx=centre.x-bx,cz=centre.z-bz;
     const inward=(nx*cx+nz*cz)/Math.max(1,Math.hypot(nx,nz)*Math.hypot(cx,cz));
     return {dist:Math.sqrt(best),y:by,inward,bx,bz};
@@ -656,49 +651,6 @@ function addRoadsideReflectors(scene, samples, roadHalf) {
   posts.count=housings.count=lenses.count=n;posts.name="Reflector rail mounting stems";housings.name="Delineator housings";lenses.name="Amber and white retroreflective lenses";
   scene.add(posts,housings,lenses);
 }
-
-function makeNearest(samples) {
-  return function nearest(x, z, y = 0) {
-    let best = 0;
-    let bestDist = Infinity;
-    let bestPoint = samples[0].point;
-    let bestNormal = samples[0].normal;
-    let bestTangent = samples[0].tangent;
-
-    for (let i = 0; i < samples.length; i += 1) {
-      const a = samples[i];
-      const b = samples[(i + 1) % samples.length];
-      const abx = b.point.x - a.point.x;
-      const abz = b.point.z - a.point.z;
-      const aby = b.point.y - a.point.y;
-      const lenSq = abx * abx + abz * abz || 1;
-      let t = ((x - a.point.x) * abx + (z - a.point.z) * abz) / lenSq;
-      t = Math.max(0, Math.min(1, t));
-      const px = a.point.x + abx * t;
-      const pz = a.point.z + abz * t;
-      const py = a.point.y + aby * t;
-      const d = (px - x) ** 2 + (pz - z) ** 2 + ((py - y) * 3.1) ** 2;
-      if (d < bestDist) {
-        bestDist = d;
-        best = i;
-        bestPoint = { x: px, y: py, z: pz };
-        bestNormal = a.normal;
-        bestTangent = a.tangent;
-      }
-    }
-
-    const dx = x - bestPoint.x;
-    const dz = z - bestPoint.z;
-    const lateral = dx * bestNormal.x + dz * bestNormal.z;
-    return {
-      sample: { point: bestPoint, normal: bestNormal, tangent: bestTangent },
-      index: best,
-      lateral,
-      dist: Math.hypot(x - bestPoint.x, z - bestPoint.z),
-    };
-  };
-}
-
 
 function makeDrive(samples, roadHalf) {
   const nearest = makeNearest(samples);

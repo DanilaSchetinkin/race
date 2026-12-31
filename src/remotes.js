@@ -1,3 +1,4 @@
+import {bindVehicleDetail} from "./vehicleDetail.js";
 import {disposeTrees} from './resourcesV7.js';
 import * as THREE from "three";
 import { CARS } from "./cars.js";
@@ -79,6 +80,8 @@ export function createRemoteFleet(scene, buildMesh, waitReady, retained=()=>[sce
       if (token !== remote.token || !remotes.has(remote.id)) return;
       const mesh = await buildMesh(car);
       if (token !== remote.token || !remotes.has(remote.id)){disposeTrees([mesh.group],retained());return;}
+      mesh.detail=bindVehicleDetail(mesh,car.id,true);
+      remote.mesh.detail?.restore();
       const old=remote.mesh.group;scene.remove(old);
       remote.mesh.group.remove(remote.label);
       mesh.group.userData.keep = true;
@@ -131,6 +134,7 @@ export function createRemoteFleet(scene, buildMesh, waitReady, retained=()=>[sce
     const remote = remotes.get(id);
     if (!remote) return;
     remote.token += 1;
+    remote.mesh.detail?.restore();
     scene.remove(remote.mesh.group);
     remotes.delete(id);disposeTrees([remote.mesh.group],retained());
   }

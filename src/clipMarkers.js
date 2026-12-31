@@ -35,6 +35,52 @@ export function makeConeMarker() {
 }
 
 export function addCones(scene,markers) {
+  if (markers.length > 2) {
+    // All markers share six parts. Keep separate active/dim batches for
+    // correct emissive surfaces without changing the gameplay markers.
+    const taken = new Uint8Array(markers.length);
+    const matrix = new THREE.Matrix4();
+    const batches = [0,1].map(state => {
+      const cone = makeConeMarker();
+      cone.userData.setTaken(Boolean(state));
+      return cone.children.map(part => {
+        part.updateMatrix();
+        part.geometry.applyMatrix4(part.matrix);
+        const mesh = new THREE.InstancedMesh(part.geometry,part.material,markers.length);
+        mesh.name = state ? "Collected clip markers" : "Clip markers";
+        mesh.castShadow = part.castShadow;
+        mesh.receiveShadow = part.receiveShadow;
+        scene.add(mesh);
+        return mesh;
+      });
+    });
+    function refresh() {
+      const counts = [0,0];
+      markers.forEach(({x,y,z},i) => {
+        matrix.makeTranslation(x,y||0,z);
+        const group = taken[i], slot = counts[group]++;
+        for (const mesh of batches[group]) mesh.setMatrixAt(slot,matrix);
+      });
+      batches.forEach((parts,i) => {
+        for (const mesh of parts) {
+          mesh.count = counts[i];
+          mesh.visible = mesh.count > 0;
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.boundingSphere = null;
+        }
+      });
+    }
+    markers.forEach((marker,i) => {
+      marker.setTaken = value => {
+        const next = value ? 1 : 0;
+        if (taken[i] === next) return;
+        taken[i] = next;
+        refresh();
+      };
+    });
+    refresh();
+    return;
+  }
   for (const marker of markers) {
     const cone=makeConeMarker();
     cone.position.set(marker.x,marker.y||0,marker.z);

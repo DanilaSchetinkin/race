@@ -184,7 +184,7 @@ export class VolumetricLightPass extends Pass{
   super();this.name='Depth-aware night light volume';this.needsSwap=false;
   this.scene=scene;this.camera=camera;this.mobile=mobile;this.hdr=hdr;
   this.quality='low';this.map='parking';this.humidity=0.;this.roadY=0;this.width=1;this.height=1;
-  this.config=volumeBudget('low',1,1,mobile);this.selected=[];
+  this.config=volumeBudget('low',1,1,mobile);this.selected=[];this.candidates=[];
   const type=hdr?T.HalfFloatType:T.UnsignedByteType;
   this.volume=target('V6.5 low resolution scattering and depth',type);
   this.resolved=target('V6.5 sharp depth-aware volume',type);
@@ -212,22 +212,25 @@ export class VolumetricLightPass extends Pass{
  select(){
   const c=this.config,cam=this.camera;
   this.frustum.setFromProjectionMatrix(cam.projectionMatrix);
-  const list=[];
+  // Reuse camera-space vectors and sort only visible fixtures.
+  const list=this.selected;
+  list.length=0;
   for(const light of this.scene.userData.volumetricLamps||[]){
-   const origin=light.origin.clone().applyMatrix4(cam.matrixWorldInverse);
-   const axis=light.axis.clone().transformDirection(cam.matrixWorldInverse);
-   const center=origin.clone().addScaledVector(axis,light.length*.5);
-   const radius=Math.hypot(light.length*.5,light.length*light.spread)+.5;
-   if(center.length()-radius>c.distance)continue;
-   this.sphere.set(center,radius);
-   if(!this.frustum.intersectsSphere(this.sphere))continue;
-   // Prefer beams in the current visible district, not fixtures on the
-   // ceiling of another floor or far behind the driver.
-   if(this.map==='parking'&&Math.abs(light.origin.y-this.camera.position.y)>8)continue;
-   list.push({light,origin,axis,score:center.length()+Math.max(0,center.z)*2});
+   if(this.map==='parking'&&Math.abs(light.origin.y-cam.position.y)>8)continue;
+   const item=this.candidates[list.length]??={origin:new T.Vector3(),axis:new T.Vector3()};
+   item.origin.copy(light.origin).applyMatrix4(cam.matrixWorldInverse);
+   item.axis.copy(light.axis).transformDirection(cam.matrixWorldInverse);
+   const center=this.sphere.center.copy(item.origin).addScaledVector(item.axis,light.length*.5);
+   const distance=center.length();
+   this.sphere.radius=Math.hypot(light.length*.5,light.length*light.spread)+.5;
+   if(distance-this.sphere.radius>c.distance||!this.frustum.intersectsSphere(this.sphere))continue;
+   item.light=light;
+   item.score=distance+Math.max(0,center.z)*2;
+   list.push(item);
   }
-  this.selected=list.sort((a,b)=>a.score-b.score).slice(0,c.lamps);
-  return this.selected;
+  list.sort((a,b)=>a.score-b.score);
+  list.length=Math.min(list.length,c.lamps);
+  return list;
  }
  draw(renderer,material,to){
   this.quad.material=material;renderer.setRenderTarget(to);this.quad.render(renderer);

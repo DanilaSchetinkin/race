@@ -2,7 +2,7 @@ import {adaptiveQuality} from './adaptiveV7.js';
 import * as THREE from "three";
 import { tougeReflection } from "./lightAtmosphere.js";
 import { garageReflection } from "./garageLightProbe.js";
-import { isMobileRenderDevice,resolveInitialQuality,readSavedRenderQuality,MOBILE_RENDER_BUDGET,renderPixelRatio } from "./mobileRender.js";
+import { isMobileRenderDevice,resolveInitialQuality,renderPreference,readSavedRenderQuality,MOBILE_RENDER_BUDGET,renderPixelRatio } from "./mobileRender.js";
 export { resolveInitialQuality } from "./mobileRender.js";
 
 const QUALITY = {
@@ -81,14 +81,29 @@ const profiles=Object.fromEntries(Object.entries(QUALITY).map(([name,q])=>[name,
   shadowSize:name==="high"?2048:name==="medium"?1024:0,
   ...(mobile?MOBILE_RENDER_BUDGET[name]:{})
 })]));
-let currentQuality = resolveInitialQuality(readSavedRenderQuality(),mobile);
-const auto=adaptiveQuality(mobile?"low":"medium");
-let autoActive=false;
+// Only the game has an Auto selector. Studio and standalone consumers
+// use the fixed device preset when no preference has been set.
+const saved=readSavedRenderQuality();
+const initial=globalThis.document?.getElementById?.("quality")
+  ? renderPreference(saved) : resolveInitialQuality(saved,mobile);
+// Keep High opt-in: moving into that preset mid-lap would compile a
+// new set of lighting shaders and start a large texture transfer.
+const auto=adaptiveQuality(mobile?"low":"medium","medium");
+let autoActive=initial==="auto";
+let currentQuality=autoActive?auto.tier:initial;
 let currentMap = "parking";
 let hdrAvailable=true;
 const composerRatios=new WeakMap();
 export function setRenderHDRSupported(supported){hdrAvailable=Boolean(supported);}
-export function getRenderPixelRatio(name=currentQuality){const ratio=renderPixelRatio(name,globalThis.window,mobile);if(!autoActive||mobile)return ratio;const area=Math.max(1,(globalThis.window?.innerWidth||1)*(globalThis.window?.innerHeight||1)),cap=({low:950000,medium:1600000,high:2300000})[name];return Math.min(ratio,Math.sqrt(cap/area));}
+const desktopPixels={low:950000,medium:1600000,high:2300000};
+export function getRenderPixelRatio(name=currentQuality){
+  const viewport=globalThis.window;
+  const ratio=renderPixelRatio(name,viewport,mobile);
+  if(!autoActive)return ratio;
+  const area=Math.max(1,(viewport?.innerWidth||1)*(viewport?.innerHeight||1));
+  const capped=mobile?ratio:Math.min(ratio,Math.sqrt(desktopPixels[name]/area));
+  return capped*auto.scale;
+}
 export function applyRenderScale(renderer,composer){
   const ratio=getRenderPixelRatio();
   if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
@@ -128,7 +143,13 @@ export function applyRendererQuality(renderer, composer, bloom) {
 }
 
 export function updateAutoQuality(ms,renderer,composer,bloom,scene){
- if(!autoActive||!auto.sample(ms))return false;
+ if(!autoActive)return false;
+ const scale=auto.scale;
+ if(!auto.sample(ms)){
+   if(scale===auto.scale)return false;
+   applyRenderScale(renderer,composer);
+   return true;
+ }
  applyRendererQuality(renderer,composer,bloom);applySceneQuality(scene);return true;
 }
 export function qualityLabel(){return (autoActive?"Авто · ":"")+({low:"Low",medium:"Medium",high:"High"})[currentQuality];}
@@ -191,6 +212,7 @@ export function applyWeatherLook(scene,world,wet,dt) {
 
 export function applySceneQuality(scene) {
   const quality = getQuality();
+  if(quality.name==="high")scene.userData.upgradeConcrete?.();
   for(const light of scene.userData.v7LocalLights||[])light.visible=true;
   scene.userData.v7LocalLights=[];
   scene.userData.v7Tier=quality.name;
@@ -204,7 +226,7 @@ export function applySceneQuality(scene) {
     } else if (node.userData.headlight && node.userData.baseIntensity) {
       node.intensity = node.userData.baseIntensity;
     }
-    if(quality.name==="low"&&node.visible&&!node.userData.headlight&&(node.isSpotLight||node.isPointLight))scene.userData.v7LocalLights.push(node);
+    if(node.visible&&!node.userData.headlight&&(node.isSpotLight||node.isPointLight))scene.userData.v7LocalLights.push(node);
   });
   scene.userData.v7LightTime=-Infinity;
 }
@@ -214,7 +236,8 @@ export function updateLocalLights(scene,camera,now){
  scene.userData.v7LightTime=now;
  for(const type of ["SpotLight","PointLight"]){
   const lights=list.filter(l=>l.type===type&&l.parent).map(l=>({l,d:l.getWorldPosition(lightPositionV7).distanceToSquared(camera.position)*(l.visible?.90:1)})).sort((a,b)=>a.d-b.d);
-  const limit=type==="SpotLight"?6:2;
+  const tier=scene.userData.v7Tier;
+  const limit=type==="SpotLight"?(tier==="high"?12:tier==="medium"?8:6):(tier==="high"?6:tier==="medium"?4:2);
   for(let i=0;i<lights.length;i++)lights[i].l.visible=i<limit;
  }
 }

@@ -12,10 +12,20 @@ import { coatVehiclePanel, exteriorGlazing, addCabinSilhouette, reliefLens, part
 
 const base = import.meta.env.BASE_URL + "models/fleet/";
 const assets = new Map();
-async function asset(name) {
+function template(name) {
   if (!assets.has(name)) assets.set(name, loadModel(base + name + ".glb")
     .then(g => protectTree(g.scene)).catch(e => { assets.delete(name); throw e; }));
-  return (await assets.get(name)).clone(true);
+  return assets.get(name);
+}
+
+async function asset(name) {
+  return (await template(name)).clone(true);
+}
+
+// Start the shared cockpit transfer alongside the body. installInterior
+// still owns error handling and only clones the model when it is needed.
+export function preloadCockpit(){
+  template("cockpit").catch(()=>{});
 }
 
 export const fleet = {

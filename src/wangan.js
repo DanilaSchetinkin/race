@@ -1,3 +1,4 @@
+import { makeNearest } from "./routeIndex.js";
 import {registerVolumetricLamp} from './volumetricLight.js';
 import {lampHalo} from './nightBloom.js';
 import { addCones } from "./clipMarkers.js";
@@ -353,49 +354,6 @@ function addRoadsideReflectors(scene, samples, roadHalf) {
 
 
 
-function makeNearest(samples) {
-  return function nearest(x, z, y) {
-    y = y || 0;
-    let best = 0;
-    let bestDist = Infinity;
-    let bestPoint = samples[0].point;
-    let bestNormal = samples[0].normal;
-    let bestTangent = samples[0].tangent;
-
-    for (let i = 0; i < samples.length; i += 1) {
-      const a = samples[i];
-      const b = samples[(i + 1) % samples.length];
-      const abx = b.point.x - a.point.x;
-      const abz = b.point.z - a.point.z;
-      const aby = b.point.y - a.point.y;
-      const lenSq = abx * abx + abz * abz || 1;
-      let t = ((x - a.point.x) * abx + (z - a.point.z) * abz) / lenSq;
-      t = Math.max(0, Math.min(1, t));
-      const px = a.point.x + abx * t;
-      const pz = a.point.z + abz * t;
-      const py = a.point.y + aby * t;
-      const d = (px - x) * (px - x) + (pz - z) * (pz - z) + ((py - y) * 3.1) * ((py - y) * 3.1);
-      if (d < bestDist) {
-        bestDist = d;
-        best = i;
-        bestPoint = { x: px, y: py, z: pz };
-        bestNormal = a.normal;
-        bestTangent = a.tangent;
-      }
-    }
-
-    const dx = x - bestPoint.x;
-    const dz = z - bestPoint.z;
-    const lateral = dx * bestNormal.x + dz * bestNormal.z;
-    return {
-      sample: { point: bestPoint, normal: bestNormal, tangent: bestTangent },
-      index: best,
-      lateral,
-      dist: Math.hypot(x - bestPoint.x, z - bestPoint.z),
-    };
-  };
-}
-
 function makeDrive(samples, roadHalf) {
   const nearest = makeNearest(samples);
 
@@ -466,11 +424,12 @@ export function createWanganWorld(scene) {
   const curve = createWanganCurve();
   const samples = sampleWanganCurve(curve, WANGAN_SAMPLE_COUNT);
   const roadHalf = WANGAN_ROAD_HALF;
+  const drive = makeDrive(samples, roadHalf);
   const clipMarkers = clipMarkersFromSamples(samples, roadHalf);
   const driftZone = {
     clipMarkers,
     contains(x, z) {
-      const hit = makeNearest(samples)(x, z);
+      const hit = drive.nearest(x, z);
       return hit.dist <= roadHalf + 4.0;
     },
   };
@@ -505,7 +464,6 @@ export function createWanganWorld(scene) {
   addWanganDistantScenery(scene, samples);
   addCones(scene, clipMarkers);
 
-  const drive = makeDrive(samples, roadHalf);
   const start = findSpawnSample(samples);
   addNightSky(scene,Math.atan2(start.tangent.x,start.tangent.z),"wangan");
   const startLine = new THREE.Mesh(

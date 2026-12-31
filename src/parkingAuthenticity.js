@@ -193,7 +193,11 @@ export function addParkingAuthenticity(scene,samples,columns,sets){
   const mirrorRim=pack(scene,new T.TorusGeometry(1,.064,6,38),
     new T.MeshStandardMaterial({color:0xe98e35,roughness:.73,metalness:.13}),"orange safety mirror housings");
   const slow=slowPanel();
-  const hazard=hazardMap(), vending=vendingMap(), payment=paymentMap(), exit=emergencyMap(), facility=facilityMap();
+  // Identical reflective strips on the pillars share one draw per deck.
+  const hazard=hazardMap();
+  const strips=Array.from({length:FLOOR_COUNT},()=>pack(scene,new T.PlaneGeometry(1,1),
+    new T.MeshStandardMaterial({map:hazard,roughness:.65}),"Pillar hazard strips"));
+  const vending=vendingMap(), payment=paymentMap(), exit=emergencyMap(), facility=facilityMap();
   const top=(FLOOR_COUNT-1)*FLOOR_H;
   const fanBlades=[],fanGeometry=new T.BoxGeometry(1,1,1),fanMaterial=new T.MeshStandardMaterial({color:0x788783,metalness:.34,roughness:.57});
   function stain(kind,x,y,z,w,h,turn=0){
@@ -278,8 +282,8 @@ export function addParkingAuthenticity(scene,samples,columns,sets){
       if(hole(f,x,z,.95,.95))return;
       stain(0,x,y+.033,z,2.7,2.7,rand()*Math.PI);
       const side=i%2?1:-1;
-      face(scene,hazard,x,y+.72,z+side*(half+.014),side>0?0:Math.PI,half*1.9,.78,.0);
-      face(scene,hazard,x+side*(half+.014),y+.72,z,side>0?Math.PI/2:-Math.PI/2,half*1.9,.78,.0);
+      strips[f].put(x,y+.72,z+side*(half+.014),half*1.9,.78,1,side>0?0:Math.PI);
+      strips[f].put(x+side*(half+.014),y+.72,z,half*1.9,.78,1,side>0?Math.PI/2:-Math.PI/2);
       // Layer of scuffed rubber corner trim, still at the original wall face.
       for(const sign of [-1,1])rubber.put(x+sign*(half-.023),y+.36,z+side*(half+.006),.035,.69,.012,0,0x3c3d36);
     });
@@ -373,7 +377,7 @@ export function addParkingAuthenticity(scene,samples,columns,sets){
       bright.put(sx,4.72,sz-side*1.48,.23,.04,.48);
     }
   }
-  for(const b of [concrete,steel,rubber,bright,pipe,circular,paint,...dirt,streak,cracks,mirrorLens,mirrorRim])b.commit();
+  for(const b of [concrete,steel,rubber,bright,pipe,circular,paint,...dirt,...strips,streak,cracks,mirrorLens,mirrorRim])b.commit();
   if(fanBlades.length){
     const mesh=new T.InstancedMesh(fanGeometry,fanMaterial,fanBlades.length),d=new T.Object3D();
     mesh.name="Parking V6 · working roof ventilation fans";mesh.frustumCulled=false;scene.add(mesh);

@@ -6,18 +6,50 @@ import { rampHolesForFloor, FLOOR_H, FLOOR_COUNT, GARAGE_W, GARAGE_D, ROAD_HALF 
 
 const UP=new T.Vector3(0,1,0);
 const colors=[0x67909e,0xc0a16c,0x80998d];
-export function parkingConcreteSets(){
+// Fine concrete grain for Low/Medium without transferring the full normal map.
+// Use the same tangent-space shader at every tier, including upgrades to High.
+function concreteGrain(){
+  const size=256,data=new Uint8Array(size*size*4),rand=randomStream(8929);
+  for(let i=0;i<data.length;i+=4){
+    data[i]=128+Math.round((rand()-rand())*16);
+    data[i+1]=128+Math.round((rand()-rand())*16);
+    data[i+2]=254;
+    data[i+3]=255;
+  }
+  const tex=new T.DataTexture(data,size,size);
+  tex.repeat.set(4,4);
+  tex.generateMipmaps=true;
+  tex.minFilter=T.LinearMipmapLinearFilter;
+  tex.magFilter=T.LinearFilter;
+  tex.needsUpdate=true;
+  return tex;
+}
+
+export function parkingConcreteSets(scene){
   // User's archive remains offline-capable: the three generated seamless
   // maps are shipped inside the game and reused on all the concrete.
   let tex,normal=null,rough;
+  const concrete=[];
   if(typeof window!=="undefined"){
     const loader=new T.TextureLoader();
     const dir=import.meta.env.BASE_URL+"parking/";
     tex=loader.load(dir+"concrete-color.jpg");
-    normal=loader.load(dir+"concrete-normal.png");
+    normal=concreteGrain();
+    scene.userData.upgradeConcrete=()=>{
+      delete scene.userData.upgradeConcrete;
+      const full=loader.load(dir+"concrete-normal.png",()=>{
+        // A map change can dispose these resources during the transfer.
+        if(scene.userData.parkingMaterials!==concrete){full.dispose();return;}
+        for(const m of concrete)m.normalMap=full;
+        normal.dispose();
+      });
+      full.wrapS=full.wrapT=T.RepeatWrapping;
+      full.anisotropy=8;
+    };
+    scene.userData.parkingMaterials=concrete;
     rough=loader.load(dir+"concrete-roughness.jpg");
     tex.colorSpace=T.SRGBColorSpace;
-    for(const t of [tex,normal,rough]){t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;}
+    for(const t of [tex,normal,rough]){t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;}
   }else{
     const maps=makeConcreteMaps("#999a94","#686762");
     tex=maps.map;rough=maps.roughnessMap;
@@ -25,6 +57,7 @@ export function parkingConcreteSets(){
   function material(color,extra={}){
     const m=new T.MeshStandardMaterial({map:tex,normalMap:normal,roughnessMap:rough,
       color,roughness:.83,metalness:.015,normalScale:new T.Vector2(.26,.26),...extra});
+    concrete.push(m);
     return m;
   }
   function floor(color,road=false){
@@ -156,6 +189,9 @@ export function addParkingArchitecture(scene,samples,columns,sets){
   const windowFrame=batch(scene,new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({color:0x26373e,metalness:.65,roughness:.23}),"urban glazing");
   const windowLamps=batch(scene,new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xffffff}),"distant office windows");
   const labels=[texture("１階","1F   SOUTH"),texture("２階","2F   NORTH"),texture("屋上","3F   ROOF")];
+  const floorSigns=labels.map(map=>batch(scene,new T.PlaneGeometry(1,1),
+    new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.14,roughness:.65,side:T.DoubleSide}),
+    "Floor identification signs"));
   const exit=texture("非常口","EXIT  →","exit");
   const noEntry=texture("進入禁止","DO NOT ENTER","warn");
   const clearance=texture("高さ制限 3.8m","CLEARANCE 3.8 m","warn");
@@ -172,8 +208,9 @@ export function addParkingArchitecture(scene,samples,columns,sets){
         black.add(x,y+.28,z+side*(half+.005),half*2,.54,.01);
         black.add(x+side*(half+.005),y+.28,z,.01,.54,half*2);
       }
-      if(i%3===0)sign(scene,labels[f],x,y+(f===FLOOR_COUNT-1?1.12:1.65),z+half+.012,0,.68,.37);
+      if(i%3===0)floorSigns[f].add(x,y+(f===FLOOR_COUNT-1?1.12:1.65),z+half+.012,.68,.37,1);
     });
+    floorSigns[f].flush();
     // Water drainage and galvanized slats within existing perimeter clearance.
     for(const side of [-1,1])for(let x=-84;x<85;x+=6){
       const z=side*(GARAGE_D*.5-.53);

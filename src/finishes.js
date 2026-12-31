@@ -70,8 +70,8 @@ const designs = new Map();
 // individual triangles produce a checkerboard of flat metallic highlights.
 // Same radial extent, position and silhouette; rounded section normals are
 // continuous along the face and deliberately steeper at each machined edge.
-function forgedSpoke(r,w,width,sweep,id) {
-  const vertices=[],indices=[],uv=[],rings=13,sides=12;
+function forgedSpoke(r,w,width,sweep,reduced=false) {
+  const vertices=[],indices=[],uv=[],rings=reduced?6:13,sides=reduced?8:12;
   for(let k=0;k<rings;k++){
     const t=k/(rings-1),z=.12+(r-.048-.12)*t;
     const y=sweep*T.MathUtils.smoothstep(t,.12,1);
@@ -99,17 +99,20 @@ const patterns = {
   twin:[6,.026,.045,.054], mesh:[8,.021,0,.164],
   rally:[12,.032,0], wire:[16,.016,0,.064], dish:[5,.063,0,0,.09]
 };
-export function wheelFace(profile, design) {
-  if (!Object.hasOwn(patterns,design)) throw new RangeError("Unknown rim design");
-  const key = profile + "/" + design;
+export function wheelFace(profile, design, reduced=false) {
+  const stock=reduced&&!design;
+  if (!stock&&!Object.hasOwn(patterns,design)) throw new RangeError("Unknown rim design");
+  const key = profile + "/" + design + (reduced?"/light":"");
   if (!customFaces.has(key)) {
-    const [,radius,width] = styles[profile];
+    const [arms,radius,width] = styles[profile];
     const pieces = [];
-    const [count,thickness,sweep,spread,depth]=patterns[design];
+    const [count,thickness,sweep,spread,depth]=stock
+      ? [arms,arms>=8?.042:.066,profile==="rx7"?-.095:profile==="aoyama"?.045:0]
+      : patterns[design];
     for (let i=0; i<count; i++) {
       const angle = i * Math.PI * 2 / count;
       for (const sign of spread ? [-1,1] : [0]) {
-        const piece=forgedSpoke(radius,width,thickness,sweep+sign*(spread||0),profile);
+        const piece=forgedSpoke(radius,width,thickness,sweep+sign*(spread||0),reduced);
         if (depth) {
           const p=piece.attributes.position;
           for(let j=0;j<p.count;j++) {
@@ -129,10 +132,11 @@ export function wheelFace(profile, design) {
 function buildWheel([count,r,w,tint], id) {
   const wheel = new T.Group();
   const activeV3=["kaze","rx7","aoyama"].includes(id);
-  function part(geometry, color, metalness, roughness) {
+  function part(geometry, color, metalness, roughness, fine=false) {
     const m = new T.MeshStandardMaterial({ color,metalness,roughness,side:T.DoubleSide });
     const mesh = new T.Mesh(geometry,m);
     mesh.castShadow = mesh.receiveShadow = true;
+    if(fine)mesh.userData.fineWheelPart=true;
     wheel.add(mesh);
     return mesh;
   }
@@ -155,12 +159,12 @@ function buildWheel([count,r,w,tint], id) {
   if(activeV3){
     // Multi-piece wheel flange and sculpted bead seat (remain within the V2
     // rim dimensions). A narrow brushed ring catches grazing highlights.
-    lathe([[r-.032,.538],[r-.049,.537],[r-.058,.508]],0x818b93,.89,.24);
-    lathe([[r-.047,.502],[r-.087,.465],[r-.092,.35]],id==="rx7"?0x514333:0x333b43,.71,.35);
+    lathe([[r-.032,.538],[r-.049,.537],[r-.058,.508]],0x818b93,.89,.24,true);
+    lathe([[r-.047,.502],[r-.087,.465],[r-.092,.35]],id==="rx7"?0x514333:0x333b43,.71,.35,true);
     // A real valve stem and recessed mounting pocket on the rim lip.
-    const valve=part(new T.CylinderGeometry(.017,.021,.053,9).rotateZ(Math.PI/2),0x212426,.05,.72);
+    const valve=part(new T.CylinderGeometry(.017,.021,.053,9).rotateZ(Math.PI/2),0x212426,.05,.72,true);
     valve.position.set(w*.468,r-.075,0);
-    const cap=part(new T.CylinderGeometry(.013,.013,.025,9).rotateZ(Math.PI/2),0x7d8388,.72,.3);
+    const cap=part(new T.CylinderGeometry(.013,.013,.025,9).rotateZ(Math.PI/2),0x7d8388,.72,.3,true);
     cap.position.set(w*.49,r-.075,0);
   }
   lathe([[r-.06,.32],[r-.06,-.47],[0,-.47]],0x191b21,.25,.46);
@@ -176,25 +180,25 @@ function buildWheel([count,r,w,tint], id) {
       const a=i/30*2*Math.PI;
       vanes.push(new T.BoxGeometry(w*.038,.026,.008).translate(w*.079,ventRadius,0).rotateX(a));
     }
-    part(mergeGeometries(vanes),0x2a2d31,.68,.67);
+    part(mergeGeometries(vanes),0x2a2d31,.68,.67,true);
     for(let i=0;i<10;i++){
       const a=i/10*2*Math.PI, rr=r*.47;
       rotorHat.push(new T.CylinderGeometry(.016,.016,.018,6).rotateZ(Math.PI/2).translate(w*.143,Math.sin(a)*rr,Math.cos(a)*rr));
     }
-    part(mergeGeometries(rotorHat),0x9ca1a1,.78,.34);
+    part(mergeGeometries(rotorHat),0x9ca1a1,.78,.34,true);
     if(id==='aoyama'){
       for(let i=0;i<8;i++){
         const a=i/8*2*Math.PI;
         slots.push(new RoundedBoxGeometry(.003,.016,.080,1,.003).rotateX(.3).translate(w*.114,0,r*.69).rotateX(a));
       }
-      part(mergeGeometries(slots),0x313236,.66,.54);
+      part(mergeGeometries(slots),0x313236,.66,.54,true);
     }
   }
   for(let i=0;i<(id==="kaze"||id==="aoyama"?0:20);i++)for(let row=0;row<2;row++) {
     const a=2*Math.PI*i/20+row*.085, rr=r*(.69+.06*row);
     drills.push(new T.CircleGeometry(.014,7).rotateY(Math.PI/2).translate(w*.112,rr*Math.sin(a),rr*Math.cos(a)));
   }
-  if(drills.length)part(mergeGeometries(drills),0x212327,.15,.68);
+  if(drills.length)part(mergeGeometries(drills),0x212327,.15,.68,true);
   // Inner bell and a small forged bolt circle remain dark behind the spokes.
   lathe([[0,.112],[r*.48,.112],[r*.50,.13],[r*.48,.15],[0,.15]],0x383c43,.66,.38);
   const hub=lathe([[0,.452],[.105,.452],[.115,.439],[.167,.439],[.179,.408],[.164,.09]],tint,.72,.26);
@@ -204,7 +208,7 @@ function buildWheel([count,r,w,tint], id) {
     const shape=new T.Shape();
     const width=count>=8 ? .042 : id==="guren" ? .088 : .066;
     const sweep=id==="soryu" ? .08 : id==="rx7" ? -.095 : id==="aoyama" ? .045 : 0;
-    if(activeV3){spokes.push(forgedSpoke(r,w,width,sweep,id).rotateX(i*Math.PI*2/count));continue;}
+    if(activeV3){spokes.push(forgedSpoke(r,w,width,sweep).rotateX(i*Math.PI*2/count));continue;}
     shape.moveTo(.12,-width);
     shape.lineTo(r-.048,-width*.79+sweep);
     shape.lineTo(r-.048,width*1.05+sweep);
@@ -226,15 +230,15 @@ function buildWheel([count,r,w,tint], id) {
   const face=part(mergeGeometries(spokes),tint,activeV3?.79:.68,activeV3?.25:.26);
   face.material.userData.rimPaint=true;
   if(activeV3)face.userData.spokeProfile=id;
-  part(mergeGeometries(bolts),0x404552,.68,.23);
+  part(mergeGeometries(bolts),0x404552,.68,.23,true);
   if(activeV3){
     const sockets=[];
     for(let i=0;i<lugCount;i++){
       const a=i/lugCount*Math.PI*2;
       sockets.push(new T.RingGeometry(.024,.037,16).rotateY(Math.PI/2).translate(w*.446,.131*Math.sin(a),.131*Math.cos(a)));
     }
-    part(mergeGeometries(sockets),0x30363c,.44,.49);
-    lathe([[0,.454],[.062,.454],[.071,.448],[.078,.436]],id==="rx7"?0x7c674d:0x62676e,.7,.33);
+    part(mergeGeometries(sockets),0x30363c,.44,.49,true);
+    lathe([[0,.454],[.062,.454],[.071,.448],[.078,.436]],id==="rx7"?0x7c674d:0x62676e,.7,.33,true);
   }
   const caliper=part(new RoundedBoxGeometry(w*.19,.39,.2,3,.038),id==="soryu"?0x254d7e:id==="kaze"?0x9b7856:0xa7231b,.38,.33);
   const caliperBolt=new T.Mesh(new T.CylinderGeometry(.026,.026,.014,8).rotateZ(Math.PI/2),new T.MeshStandardMaterial({color:0xb8b8b8,metalness:.7,roughness:.32}));
@@ -248,6 +252,7 @@ function buildWheel([count,r,w,tint], id) {
     caliper.add(tube);
   }
   caliper.position.set(.196*w,0,-.44);
+  for(const node of caliper.children)node.userData.fineWheelPart=true;
   wheel.remove(caliper);
   return {wheel,caliper};
 }

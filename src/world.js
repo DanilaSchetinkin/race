@@ -1,3 +1,4 @@
+import { makeNearest } from "./routeIndex.js";
 import { addCones } from "./clipMarkers.js";
 import { markCircuit } from "./parkingLine.js";
 import { garageLights } from "./trackDetail.js";
@@ -316,49 +317,6 @@ function addGarageShell(scene, samples, sets) {
   return columns;
 }
 
-function makeNearest(samples) {
-  return function nearest(x, z, y = 0) {
-    let best = 0;
-    let bestDist = Infinity;
-    let bestPoint = samples[0].point;
-    let bestNormal = samples[0].normal;
-    let bestTangent = samples[0].tangent;
-
-    for (let i = 0; i < samples.length; i += 1) {
-      const a = samples[i];
-      const b = samples[(i + 1) % samples.length];
-      const abx = b.point.x - a.point.x;
-      const abz = b.point.z - a.point.z;
-      const aby = b.point.y - a.point.y;
-      const lenSq = abx * abx + abz * abz || 1;
-      let t = ((x - a.point.x) * abx + (z - a.point.z) * abz) / lenSq;
-      t = Math.max(0, Math.min(1, t));
-      const px = a.point.x + abx * t;
-      const pz = a.point.z + abz * t;
-      const py = a.point.y + aby * t;
-      const d = (px - x) ** 2 + (pz - z) ** 2 + ((py - y) * 3.1) ** 2;
-      if (d < bestDist) {
-        bestDist = d;
-        best = i;
-        bestPoint = { x: px, y: py, z: pz };
-        bestNormal = a.normal;
-        bestTangent = a.tangent;
-      }
-    }
-
-    const dx = x - bestPoint.x;
-    const dz = z - bestPoint.z;
-    const lateral = dx * bestNormal.x + dz * bestNormal.z;
-    return {
-      sample: { point: bestPoint, normal: bestNormal, tangent: bestTangent },
-      index: best,
-      lateral,
-      dist: Math.hypot(x - bestPoint.x, z - bestPoint.z),
-    };
-  };
-}
-
-
 function makeDrive(samples, columns) {
   const nearest = makeNearest(samples);
   const halfW = GARAGE_W * 0.5 - WALL_INSET;
@@ -445,7 +403,7 @@ export function createWorld(scene) {
   const curve = createDriftCurve();
   const samples = sampleDriftCurve(curve, 820);
   const driftZone = createDriftZone(samples, ROAD_HALF);
-  const sets = parkingConcreteSets();
+  const sets = parkingConcreteSets(scene);
 
   scene.background = new THREE.Color(0x06080e);
   scene.fog = new THREE.Fog(0x0b1018, 46, 230);

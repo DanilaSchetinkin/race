@@ -1,7 +1,8 @@
 import {normalizeCareer,normalizeOptions,normalizeRecord} from './saveV7.js';
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { applyRendererQuality, applySceneQuality, resolveInitialQuality } from "./renderSettings.js";
+import { renderPreference } from "./mobileRender.js";
+import { applyRendererQuality, applySceneQuality } from "./renderSettings.js";
 const el = id => document.getElementById(id);
 const read = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem("dk." + key)) ?? fallback; } catch { return fallback; }
@@ -38,7 +39,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
   }
   for (const id of ["quality","volume","ghost","map-toggle"]) {
     const field = el(id), key = field.type === "checkbox" ? "checked" : "value";
-    if (id==="quality") field[key]=settings[id]==="auto"?"auto":resolveInitialQuality(settings[id]);
+    if (id==="quality") field[key]=renderPreference(settings[id]);
     else if (settings[id] !== undefined) field[key] = settings[id];
     field.onchange = () => {
       settings[id] = field[key];
@@ -139,7 +140,10 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
     lastScore = earned = 0;
     newLap(0);
     if (!online && el("ghost").checked && record.frames?.length) {
+      // The translucent lap ghost only needs the driving geometry.
+      mesh.detail?.update(Infinity);
       ghost = mesh.group.clone();
+      mesh.detail?.restore();
       ghost.traverse(node => {
         if (node.isLight || node.isSprite || node.userData.underglow) node.visible = false;
         if (node.isMesh) {
