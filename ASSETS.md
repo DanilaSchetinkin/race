@@ -16,6 +16,7 @@
 | Kloppenheim 02 (HDRI, сохранённый ресурс) | Greg Zaal, [Poly Haven](https://polyhaven.com/a/kloppenheim_02) | CC0 |
 | KAZE (Toyota Corolla AE86 Trueno) | Lexyc16, [Sketchfab](https://sketchfab.com/3d-models/toyota-corolla-ae86-trueno-fe02fba6302e450ea8424591493341ea), Objaverse | CC BY 4.0 |
 | RX-7 (Mazda RX-7 FD) | Lexyc16, [Sketchfab](https://sketchfab.com/3d-models/mazda-rx-7-fd-d35ff630df614771b82e7b2f59035b1e), Objaverse | CC BY 4.0 |
+| S15 Road | [Nissan Silvia S15 Custom, Socksthecat](https://sketchfab.com/3d-models/nissan-silvia-s15-custom-2c3481e502c24d818d23a5eb2be8dac9), Objaverse. Адаптированы кузов, пропорции, колёса, материалы, оптика, номер и интеркулер. | CC BY 4.0 |
 | AOYAMA, S15 Night, общий GLB салона | предоставленные ранее файлы проекта | **Не подтверждена** |
 | S15 Moon | моделирование кузова, оптики и колёс проекта; салон/номер из S15 Night | права на донорские части не подтверждены |
 | AOYAMA, звук | qopsinonstudios, [Freesound 768641](https://freesound.org/people/qopsinonstudios/sounds/768641/) | CC BY 4.0 |

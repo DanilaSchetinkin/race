@@ -1,4 +1,4 @@
-import {protectTree} from './resourcesV7.js';
+import {protectTree,protectResource} from './resourcesV7.js';
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -90,6 +90,42 @@ function forgedSpoke(r,w,width,sweep,id) {
   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geometry.setIndex(indices);geometry.computeVertexNormals();return geometry;
 }
 
+// The spoke mesh is in tyre-radius units. All four corners use one buffer.
+const customFaces = new Map();
+// Number of arms, half-width, sweep, optional paired spread and dish.
+const patterns = {
+  five:[5,.083,0], split:[5,.032,0,.066], three:[3,.118,.045],
+  six:[6,.065,-.048], seven:[7,.05,.125], blades:[9,.038,-.152],
+  twin:[6,.026,.045,.054], mesh:[8,.021,0,.164],
+  rally:[12,.032,0], wire:[16,.016,0,.064], dish:[5,.063,0,0,.09]
+};
+export function wheelFace(profile, design) {
+  if (!Object.hasOwn(patterns,design)) throw new RangeError("Unknown rim design");
+  const key = profile + "/" + design;
+  if (!customFaces.has(key)) {
+    const [,radius,width] = styles[profile];
+    const pieces = [];
+    const [count,thickness,sweep,spread,depth]=patterns[design];
+    for (let i=0; i<count; i++) {
+      const angle = i * Math.PI * 2 / count;
+      for (const sign of spread ? [-1,1] : [0]) {
+        const piece=forgedSpoke(radius,width,thickness,sweep+sign*(spread||0),profile);
+        if (depth) {
+          const p=piece.attributes.position;
+          for(let j=0;j<p.count;j++) {
+            const t=T.MathUtils.smoothstep(p.getZ(j),.13,radius-.07);
+            p.setX(j,p.getX(j)-depth*Math.sin(t*Math.PI));
+          }
+          piece.computeVertexNormals();
+        }
+        pieces.push(piece.rotateX(angle-sign*(design==="wire"?.056:.106)));
+      }
+    }
+    customFaces.set(key, protectResource(mergeGeometries(pieces)));
+  }
+  return customFaces.get(key);
+}
+
 function buildWheel([count,r,w,tint], id) {
   const wheel = new T.Group();
   const activeV3=["kaze","rx7","aoyama"].includes(id);
@@ -108,9 +144,11 @@ function buildWheel([count,r,w,tint], id) {
     [1,-.13],[1,.13],[.977,.14],[.977,.17],[1,.18],[1,.38],[.988,.44],[.954,.489],
     [.894,.511],[.884,.514],[.872,.514],[r,.48]],0x16181d,0,.79);
   tireSurface(rubber.material,true,id);
+  rubber.userData.tyreShell=true;
   const sidewall=sidewallTexture(id);
   if(sidewall) {
     const label=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshStandardMaterial({map:sidewall,transparent:true,alphaTest:.1,depthWrite:false,roughness:.88,side:T.DoubleSide}));
+    label.userData.tyreLabel=true;
     label.rotation.y=Math.PI/2; label.position.x=w*.517;wheel.add(label);
   }
   lathe([[r,.49],[r+.008,.53],[r-.03,.54],[r-.06,.46],[r-.06,.31]],activeV3&&id==="aoyama"?0x9ca5ae:0xd3d9df,.83,.17);
@@ -159,7 +197,8 @@ function buildWheel([count,r,w,tint], id) {
   if(drills.length)part(mergeGeometries(drills),0x212327,.15,.68);
   // Inner bell and a small forged bolt circle remain dark behind the spokes.
   lathe([[0,.112],[r*.48,.112],[r*.50,.13],[r*.48,.15],[0,.15]],0x383c43,.66,.38);
-  lathe([[0,.452],[.105,.452],[.115,.439],[.167,.439],[.179,.408],[.164,.09]],tint,.72,.26);
+  const hub=lathe([[0,.452],[.105,.452],[.115,.439],[.167,.439],[.179,.408],[.164,.09]],tint,.72,.26);
+  hub.material.userData.rimPaint=true;
   const spokes=[], bolts=[];
   for(let i=0; i<count; i++){
     const shape=new T.Shape();
@@ -184,7 +223,9 @@ function buildWheel([count,r,w,tint], id) {
     bolts.push(new T.CylinderGeometry(.023,.026,.037,6).rotateZ(Math.PI/2)
       .translate(.447*w,.131*Math.sin(a),.131*Math.cos(a)));
   }
-  part(mergeGeometries(spokes),tint,activeV3?.79:.68,activeV3?.25:.26);
+  const face=part(mergeGeometries(spokes),tint,activeV3?.79:.68,activeV3?.25:.26);
+  face.material.userData.rimPaint=true;
+  if(activeV3)face.userData.spokeProfile=id;
   part(mergeGeometries(bolts),0x404552,.68,.23);
   if(activeV3){
     const sockets=[];

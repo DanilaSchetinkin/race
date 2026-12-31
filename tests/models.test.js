@@ -13,6 +13,20 @@ function inspectModel(name) {
   return JSON.parse(data.toString("utf8", 20, 20 + data.readUInt32LE(12)));
 }
 
+test("S15 Road has a 2.525 m wheelbase, separate brakes and paintable parts", () => {
+  const { nodes, materials, meshes } = inspectModel("road");
+  const wheels = ["fl","fr","rl","rr"].map(corner => nodes.find(n => n.name === "wheel_" + corner));
+  for (const wheel of wheels) {
+    const parts = wheel.children.flatMap(i => meshes[nodes[i].mesh].primitives.map(p => materials[p.material].name));
+    for (const part of ["Tyre","Rotor","Caliper","Forged titanium"]) assert.ok(parts.includes(part), part);
+  }
+  const wheelZ = node => node.translation?.[2] ?? node.matrix[14];
+  for (const side of [0,1]) {
+    assert.ok(Math.abs(wheelZ(wheels[side]) - wheelZ(wheels[side+2]) - 2.525) < .001);
+  }
+  for (const name of ["Moonstone","Tail Light Red","LED White"]) assert.ok(materials.some(m=>m.name===name), name);
+});
+
 for (const version of ["moon", "night"]) {
   test("S15 " + version + " retains the four wheel pivots, instruments and lamps", () => {
     const { nodes, materials, meshes } = inspectModel(version);

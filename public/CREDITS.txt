@@ -6,6 +6,10 @@ https://polyhaven.com/a/asphalt_01
 Kloppenheim 02 — Greg Zaal. Ночная HDR-панорама.
 https://polyhaven.com/a/kloppenheim_02
 Локальные файлы находятся в public/pass. Окраска и разметка выполняются в шейдере.
+S15 Road — Nissan Silvia S15 Custom, Socksthecat (через Objaverse)
+https://sketchfab.com/3d-models/nissan-silvia-s15-custom-2c3481e502c24d818d23a5eb2be8dac9
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Изменены пропорции, обвес, оптика, материалы и колёса. Добавлены номер и интеркулер.
 Кузов S15 Moon, оптика и колёса созданы для проекта. Салон и номер из местной S15 Night.
 
 Новые кузова — Creative Commons Attribution 4.0
@@ -25,7 +29,7 @@ https://sketchfab.com/3d-models/mitsubishi-lancer-widebody-mid-poly-5ac986896404
 RX-7 — Mazda RX-7 FD, Lexyc16
 https://sketchfab.com/3d-models/mazda-rx-7-fd-d35ff630df614771b82e7b2f59035b1e
 
-AOYAMA и S15, общий салон — прежние ресурсы проекта.
+AOYAMA и S15 Night, общий салон — прежние ресурсы проекта.
 Лицензии исходников не подтверждены. До публикации проверьте происхождение и права.
 При распространении сохраняйте авторство, ссылки, лицензии и описание изменений.
 Указанные лицензии относятся к конкретным файлам, а не ко всей игре или товарным знакам.

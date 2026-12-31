@@ -6,15 +6,18 @@ import { addHeadlightBeams, makeTailReflectionTexture } from "./carLights.js";
 import { paintSurface, detailNativeS15Wheels, tireSurface, carbonSurface, rotorSurface, sealSurface, ensureExteriorUV, softenPaintNormals } from "./exteriorDetail.js";
 import { coatVehiclePanel, exteriorGlazing, recessedGrille } from "./exteriorV3.js";
 
-export const classicS15 = new URLSearchParams(location.search).get("body") === "night";
-export const S15_URL = `${import.meta.env.BASE_URL}models/s15/s15-${classicS15 ? "night" : "moon"}.glb`;
+const body = new URLSearchParams(location.search).get("body");
+export const classicS15 = body === "night";
+const road = !classicS15 && body !== "moon";
+export const S15_URL = `${import.meta.env.BASE_URL}models/s15/s15-${road ? "road" : classicS15 ? "night" : "moon"}.glb`;
+const size = road ? {width:1.75, length:4.445, height:1.285} : {width:2.18, length:4.88, height:1.25};
 const WHEEL_SETS = ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]
   .map((pivot, index) => ({ pivot, steer: index < 2 }));
 let templatePromise;
 
 async function buildTemplate() {
   const { scene } = await loadModel(S15_URL);
-  const spec={id:"s15",height:1.25,width:2.18,length:4.88,finish:classicS15?"night":"moon"};
+  const spec={id:"s15",...size,finish:classicS15?"night":"moon"};
   scene.updateMatrixWorld(true);
   scene.traverse((node) => {
     if (!node.isMesh) return;
@@ -22,6 +25,7 @@ async function buildTemplate() {
     const exterior = !/^(Cockpit|Driver_|Interior)/i.test(node.name);
     if(exterior) {
       const name=mat.name;
+      if (/^(Forged titanium|Gold Rim)$/.test(name)) mat.userData.rimPaint=true;
       if (name === "Moonstone" || name === "Obsidian pearl" || name === "Graphite" && !node.name.startsWith("wheel_")) {
         softenPaintNormals(node);ensureExteriorUV(node);
         mat=node.material=paintSurface(mat,false,"s15");
@@ -75,6 +79,7 @@ function addS15Lights(group) {
     if (name === "Tail Light Red" || name === "LED White") {
       node.material = node.material.clone();
       node.material.emissiveIntensity = name === "Tail Light Red" ? 1.05 : 2.45;
+      if(name==="LED White") node.material.userData.lowBeamLens=true;
       if (name === "Tail Light Red") tails.push(node.material);
     }
   });
@@ -84,8 +89,7 @@ function addS15Lights(group) {
   glow.position.set(0, 0.22, 0);
   group.add(glow);
 
-  const length = 4.88;
-  const width = 2.18;
+  const {length, width} = size;
   addHeadlightBeams(group, { id: "s15", length, width, headY: .56 });
 
   const mat = new THREE.MeshBasicMaterial({
@@ -137,6 +141,9 @@ export async function loadS15Mesh() {
     .map((set) => mountWheelRig(group, visual, set.pivot, set.steer))
     .filter(Boolean);
   detailNativeS15Wheels(wheels);
+  // Road has exterior seats but no instrument rig. installInterior supplies
+  // the same animated driver view used by the other imported cars.
+  if (road) return { group, wheels, tails: group.userData.tails, exhaustOutlets: [[-.073,.073], .292, -2.29, .45] };
   const glass = visual.getObjectByName("Greenhouse_Smoke_glass");
   if (glass) {
     const source=glass.material, material=source.clone();
@@ -145,7 +152,7 @@ export async function loadS15Mesh() {
     glass.material=material;
   }
   function setInterior(active) {
-    if (glass) glass.material.opacity = active ? .095 : .43;
+    if (glass) glass.material.opacity = active ? .095 : glass.material.userData.exteriorOpacity ?? .43;
   }
   return { group, wheels, tails: group.userData.tails, updateCockpit: bindCockpit(visual), setInterior };
 }

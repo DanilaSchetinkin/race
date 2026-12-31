@@ -141,7 +141,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
     if (!online && el("ghost").checked && record.frames?.length) {
       ghost = mesh.group.clone();
       ghost.traverse(node => {
-        if (node.isLight || node.isSprite) node.visible = false;
+        if (node.isLight || node.isSprite || node.userData.underglow) node.visible = false;
         if (node.isMesh) {
           node.material = new THREE.MeshBasicMaterial({ color: 0x5ce1ff, transparent: true, opacity: .14, depthWrite: false });
           node.castShadow = false;

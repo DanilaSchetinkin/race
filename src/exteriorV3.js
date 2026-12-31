@@ -169,6 +169,7 @@ export function exteriorGlazing(mesh,prefer=.38) {
   mat.clearcoat=.18;mat.clearcoatRoughness=.095;mat.ior=1.52;
   mat.specularIntensity=1;mat.envMapIntensity=1.05;mat.transparent=true;mat.depthWrite=false;
   mat.opacity=prefer;mat.side=T.DoubleSide;mat.alphaTest=0;
+  mat.userData.tintable=true;
   mat.name=old.name;
   mat.customProgramCacheKey=()=> 'drift-smoke-glass-v62';
   mat.onBeforeCompile=shader=>{
@@ -239,6 +240,7 @@ export function reliefLens(mesh,root,spec,kind) {
   // lamp at a single brightness. Atlas masks also remain in the emissive map.
   const box=new T.Box3().setFromObject(mesh,true), y0=box.min.y, y1=box.max.y;
   const h=Math.max(.02,y1-y0);
+  if (kind==="front") m.userData.lowBeamLens=true;
   m.customProgramCacheKey=()=>`drift-optics-v64-${spec.id}-${kind}`;
   m.onBeforeCompile=shader=>{
     shader.uniforms.lensY={value:new T.Vector2(y0/spec.height,h/spec.height)};

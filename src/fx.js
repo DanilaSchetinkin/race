@@ -109,7 +109,7 @@ export function createFx(scene) {
       timers=new WeakMap();
       smokeIndex=skidIndex=splashIndex=0;
     },
-    emit(state, drifting, dt, wet = false) {
+    emit(state, drifting, dt, wet = false, smokeColor = "") {
       const sliding=drifting || state.burnout || state.rearLocked;
       const spray=wet && state.speed>8;
       if (!sliding) previous.delete(state);
@@ -147,7 +147,7 @@ export function createFx(scene) {
           puff.mesh.visible = true;
           puff.mesh.position.set(wx, roadY + .14, wz);
           puff.mesh.scale.set(.73+spin*.38,.41+spin*.23,1);
-          puff.mesh.material.color.setHex(state.burnout ? 0xd8cfc0 : wet ? 0xb7c4cc : 0xc5cad2);
+          puff.mesh.material.color.set(smokeColor || (state.burnout ? 0xd8cfc0 : wet ? 0xb7c4cc : 0xc5cad2));
           puff.mesh.material.opacity = 0;
         }
 

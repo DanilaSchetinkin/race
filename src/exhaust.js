@@ -12,10 +12,17 @@ const outlets = {
 };
 
 export function createOverrun() {
-  let armed = false, cooldown = 0;
-  return (s, dt) => {
+  let armed = false, cooldown = 0, lastGear;
+  return (s, dt, shiftFire=false) => {
     cooldown -= dt;
     const rev = s.rpm / s.spec.drive.redline;
+    const upshift=lastGear>0 && s.gear>lastGear;
+    lastGear=s.gear;
+    if (shiftFire && upshift && armed && cooldown<=0 && !s.reverse) {
+      armed=false;
+      cooldown=.38;
+      return true;
+    }
     if (s.throttle > .72 && rev > .65) armed = true;
     if (!armed || s.throttle >= .28) return false;
     armed = false;
@@ -26,7 +33,7 @@ export function createOverrun() {
 }
 
 export function createExhaust(mesh, id) {
-  const [offsets, y, z, length] = outlets[id];
+  const [offsets, y, z, length] = mesh.exhaustOutlets ?? outlets[id];
   const root = new T.Group();
   root.position.set(0,y,z);
   const cone = new T.ConeGeometry(1,1,18,12,true).rotateX(-Math.PI/2).translate(0,0,-.5);

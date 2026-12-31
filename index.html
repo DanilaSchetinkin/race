@@ -84,6 +84,10 @@
     </div>
 
     <div id="garage" class="overlay garage-overlay">
+      <div id="inspect-car" hidden>
+        <input type="range" min="-180" max="180" value="0" aria-label="Поворот автомобиля">
+        <button type="button">Вернуться</button>
+      </div>
       <aside id="route-card"><div><strong id="preview-map"></strong><span id="preview-distance"></span></div>
         <canvas id="route-preview" width="480" height="240"></canvas></aside>
       <aside id="preview-caption"><strong id="preview-car"></strong><span id="preview-engine"></span></aside>
@@ -172,6 +176,31 @@
         </section>
         <section id="car-page" hidden>
           <h2 class="current-car"></h2>
+          <details id="styling" class="tools" open>
+            <summary>Внешний вид</summary>
+            <fieldset disabled>
+                <div id="style-tabs" role="group" aria-label="Внешний вид">
+                  <button type="button" id="style-colors-btn" aria-pressed="true" aria-controls="style-colors">Окраска</button>
+                  <button type="button" id="style-wheels-btn" aria-pressed="false" aria-controls="style-wheels">Колёса</button>
+                  <button type="button" id="style-light-btn" aria-pressed="false" aria-controls="style-light">Свет</button>
+                  <button type="button" id="style-parts-btn" aria-pressed="false" aria-controls="style-parts">Детали</button>
+                </div>
+                <div id="style-colors">
+                  <div id="paint-body"></div>
+                  <div id="paint-finish" role="group" aria-label="Покрытие кузова"></div>
+                  <div id="paint-rims"></div>
+                  <div id="paint-stripes"></div>
+                </div>
+                <div id="style-wheels" hidden></div>
+                <div id="style-light" hidden></div>
+                <div id="style-parts" hidden></div>
+              <div class="paint-actions">
+                <button type="button" id="paint-reset">Сбросить вид</button>
+                <button type="button" id="paint-view">Осмотреть 360°</button>
+              </div>
+              <small id="paint-status" role="status"></small>
+            </fieldset>
+          </details>
         <details id="setup" open>
           <summary>Настройка машины</summary>
           <label>Коробка <select id="manual"><option value="auto">Автомат</option><option value="manual">Ручная · Q / E</option></select></label>

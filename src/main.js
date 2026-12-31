@@ -55,9 +55,23 @@ import "./lobby.css";
 import "./visualPolish.css";
 import "./mobile.css";
 import "./uiV7.css";
+import "./styling.css";
+import { bindStyle, createStylePanel } from "./styling.js";
 
 const canvas = document.querySelector("#game");
 const garage = document.querySelector("#garage");
+const inspect = document.getElementById("inspect-car");
+const turn = inspect.querySelector("input");
+const styling = createStylePanel(inspectCar);
+function inspectCar(active) {
+  inspect.hidden = !active;
+  garage.classList.toggle("inspecting", active);
+  turn.value = 0;
+  frameGarage();
+  if (active) turn.focus();
+  else document.getElementById("paint-view").focus({preventScroll:true});
+}
+inspect.querySelector("button").onclick = () => inspectCar(false);
 const hud = document.querySelector("#hud");
 const finishEl = document.querySelector("#finish");
 const carList = document.querySelector("#car-list");
@@ -547,6 +561,7 @@ function canStartDrive() {
 }
 
 async function setCar(car) {
+  styling.loading();
   selected = car;
   const token = ++meshToken;
   carNameEl.textContent = selected.name;
@@ -555,15 +570,16 @@ async function setCar(car) {
   startBtn.disabled = true;
   setLoadStatus(car.model === "rx7" || car.model === "aoyama" || car.model === "s15" ? `Загрузка ${car.name}…` : "Загрузка машины…");
   try {
-    const {mesh:nextMesh,warning}=await localModels.get(car.id,async()=>{
+    const {mesh:nextMesh,warning,applyStyle}=await localModels.get(car.id,async()=>{
       const nextMesh=await buildMesh(car);
       if(nextMesh.wheels?.length!==4){disposeTrees([nextMesh.group],[scene,...cachedLocalRoots]);throw new Error("не найдены четыре колеса");}
       let warning="";
       try{await installInterior(nextMesh,car);}catch(error){warning="Салон недоступен. Можно ехать с внешней камерой.";console.warn(warning,error);}
       cachedLocalRoots.add(nextMesh.group);
-      return {mesh:nextMesh,warning};
+      return {mesh:nextMesh,warning,applyStyle:bindStyle(nextMesh.group,car,nextMesh)};
     });
     if(token!==meshToken)return;
+    styling.show(car.id,applyStyle);
     mirror(null);sideMirrors(null);captureBudget.reset();
     mesh.setInterior?.(false);
     mesh.exhaust?.(false,1);
@@ -594,6 +610,7 @@ function hideFinish() {
 }
 
 function frameGarage() {
+  if (!inspect.hidden) return camera.clearViewOffset();
   const width = window.innerWidth, height = window.innerHeight;
   const panel = garage.querySelector(".garage-card").getBoundingClientRect();
   if (width - panel.right > 290) camera.setViewOffset(width, height, -panel.right / 2, 0, width, height);
@@ -601,6 +618,7 @@ function frameGarage() {
 }
 
 function showGarage() {
+  mesh.lifted=false;
   closePauseV7(false);
   captureBudget.reset();shadowBudget.reset();mirror(null);sideMirrors(null);
   touchInput.clear();
@@ -698,6 +716,7 @@ function recoverVehicle() {
 }
 
 function resetRun() {
+  mesh.lifted=false;
   fx.reset();
   resetVehicle(state, currentSpawn());
   score = 0;
@@ -713,6 +732,7 @@ function resetRun() {
 
 function startDrive() {
   if (!canStartDrive()) return;
+  if (!inspect.hidden) inspectCar(false);
   activeHandling=chosenHandling();
   activeTransfer=activeHandling==="realistic"&&transferAssist.checked;
   activeAssist=activeHandling==="sport"?assist.valueAsNumber/100:0;
@@ -989,13 +1009,14 @@ function tick(now) {
       coach?.step(state,h,result.crashed);
       lastEventHud=eventState;
       if (eventState.finished) showFinish(eventState);
-      fx.emit(state, drifting, h, raining());
+      fx.emit(state, drifting, h, raining(), mesh.appearance?.smoke);
     }
     flushScoreHud();if(lastEventHud)updateEventHud(lastEventHud);
-    const pop = overrun(state, dt);
+    const pop = overrun(state, dt, mesh.appearance?.fire==="shift");
     audio.update(state, input.wet, dt, pop, {interior: cameraMode===DRIVER, surface: world.kind});
-    if (pop && !mesh.exhaust) mesh.exhaust = createExhaust(mesh, state.spec.id);
-    mesh.exhaust?.(pop, dt);
+    const flame=pop && mesh.appearance?.fire!=="off";
+    if (flame && !mesh.exhaust) mesh.exhaust = createExhaust(mesh, state.spec.id);
+    mesh.exhaust?.(flame, dt);
     state.wet = input.wet;
     syncVehicleMesh(mesh, state, dt);
     updateCamera(dt);
@@ -1026,13 +1047,14 @@ function tick(now) {
       }
     }
   } else if (mesh?.group) {
+    const distance = inspect.hidden ? 1 : Math.max(.74, .94 / camera.aspect);
     camera.position.set(
-      course.spawn.x - 4.9,
-      Math.min((course.spawn.y || 0) + 3.05, cameraCeiling(course.spawn.y || 0)),
-      course.spawn.z - 5.1,
+      course.spawn.x - 4.9 * distance,
+      Math.min((course.spawn.y || 0) + (inspect.hidden ? 3.05 : 2.05), cameraCeiling(course.spawn.y || 0)),
+      course.spawn.z - 5.1 * distance,
     );
     camera.lookAt(course.spawn.x, (course.spawn.y || 0) + 0.85, course.spawn.z);
-    mesh.group.rotation.y = state.yaw + Math.sin(now * 0.0004) * 0.12;
+    mesh.group.rotation.y = state.yaw + (inspect.hidden ? Math.sin(now * 0.0004) * 0.12 : turn.valueAsNumber * Math.PI / 180);
     if (net?.active) {
       net.sendPose({
         x: state.x,
@@ -1285,6 +1307,10 @@ document.addEventListener("visibilitychange",()=>{
 });
 
 window.addEventListener("keydown", (event) => {
+  if (!inspect.hidden) {
+    if (event.code === "Escape") inspectCar(false);
+    return;
+  }
   if (event.repeat && (event.code === "Escape" || event.code === "Pause")) return;
   if(pausedV7){if(event.code==="Escape"||event.code==="Pause")closePauseV7();return;}
   if(playing&&event.code==="Pause"&&!event.repeat){openPauseV7();return;}
@@ -1311,6 +1337,9 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
   if(playing && event.code==="KeyH" && !event.repeat) hud.classList.toggle("hidden");
+  if(playing && !finished && !event.repeat && event.code==="KeyJ") {
+    toggleLift();
+  }
   keys.add(event.code);
   if (playing && course.sector && !event.repeat && event.code === "KeyT") startDrive();
   if (playing && !finished && !event.repeat && setup().manual) {
@@ -1360,8 +1389,18 @@ function bumpRemotes(now) {
   return impact;
 }
 
+function toggleLift(){
+  mesh.lifted=!mesh.lifted;
+  feedback.notify("break",mesh.lifted?"Кузов поднят":"Посадка восстановлена",false);
+}
+const liftButton=document.createElement("button");
+liftButton.type="button";
+liftButton.className="ghost-btn";
+liftButton.onclick=()=>{closePauseV7();toggleLift();};
+document.getElementById("pause-camera").after(liftButton);
 function openPauseV7(){
   if(!playing||finished||garageTools.active||pausedV7)return;
+  liftButton.textContent=mesh.lifted?"Вернуть посадку":"Поднять кузов";
   pausedV7=true;keys.clear();touchInput.clear();syncTouchPad();
   document.getElementById("pause-menu").classList.remove("hidden");
   document.getElementById("pause-quality").value=document.getElementById("quality").value;

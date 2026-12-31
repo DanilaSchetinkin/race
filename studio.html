@@ -44,6 +44,7 @@ import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
 import {loadS15Mesh,S15_URL} from "./src/s15Mesh.js";
 import {createExhaust} from "./src/exhaust.js";
+import {bindStyle,readStyle} from "./src/styling.js";
 const el=id=>document.getElementById(id);
 let selectedShot="front",inside=false,night=false;
 const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
@@ -73,6 +74,7 @@ let car;
 try{
   car=await (fleet[spec.id]?loadFleetCar(spec):spec.id==="rx7"?loadRx7Mesh():spec.id==="aoyama"?loadAoyamaMesh():loadS15Mesh());
   await installInterior(car,spec);
+  bindStyle(car.group,spec)(readStyle(spec.id));
 }catch(error){el("status").textContent="Не удалось загрузить модель: "+error.message;throw error;}
 el("save").hidden=spec.id!=="s15";scene.add(car.group);
 const exhaust=createExhaust(car,spec.id);

@@ -1,0 +1,46 @@
+#garage #styling { border-top: 1px solid var(--line); font-size: 13px; }
+#styling summary { padding: 12px 0; font-weight: 700; color: var(--cyan); cursor: pointer; }
+#styling fieldset { display: grid; gap: 12px; min-width: 0; border: 0; padding: 0 0 12px; margin: 0; }
+#styling fieldset:disabled { opacity: .55; }
+#styling fieldset > div[id^=style-]:not(#style-tabs):not([hidden]) { display:grid; gap:12px; }
+#style-tabs:not([hidden]), #styling .part-row { display:flex; flex-wrap:wrap; gap:7px; }
+#styling .part-row { margin-top:6px; }
+#style-wheels .part-row {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#styling #style-wheels .part-row button {padding:4px 1px}
+#styling .style-range:not([hidden]) {display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px}
+#styling .style-range strong {color:#ffb784;font-variant-numeric:tabular-nums}
+#styling .style-range input {grid-column:1/-1;width:100%;margin:0;height:22px;accent-color:#ff9850;cursor:pointer}
+@media(max-width:390px){#style-wheels .part-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#styling #style-tabs button, #styling .part-row button { flex:1 0 auto; }
+#styling #style-tabs button[aria-pressed=true], #styling .part-row button[aria-pressed=true] {
+  background:#38291f; border-color:#ff9850; color:#ffbe8e; outline:none;
+}
+#styling #style-tabs button:focus-visible, #styling .part-row button:focus-visible { outline:2px solid white; }
+@media(pointer:coarse){ #styling #style-tabs button, #styling .part-row button { min-height:44px; } }
+#styling .swatches, #paint-finish, #styling .paint-actions, #garage #inspect-car:not([hidden]) {
+  display: flex; align-items: center; gap: 6px;
+}
+#styling .swatches { flex-wrap: wrap; margin-top: 6px; }
+#styling button, #inspect-car button, #styling input[type=color] {
+  margin: 0; padding: 6px 9px; min-height: 36px; border-radius: 7px; cursor: pointer;
+  font: 600 12px/1.25 "Segoe UI",sans-serif; color: #e0e7ee; border: 1px solid #ffffff36; background: #19232e;
+}
+#styling .swatches button:empty, #styling input[type=color] {
+  width: 35px; height: 36px; padding: 0; background: linear-gradient(145deg,#ffffff42,transparent 58%),var(--paint);
+}
+#styling input[type=color] { padding: 3px; background: conic-gradient(#f75,#fd7,#5eb,#59f,#b5e,#f75); }
+#styling input::-webkit-color-swatch-wrapper { padding: 1px; }
+#styling input::-webkit-color-swatch { border: 2px solid #111923; border-radius: 4px; }
+#styling button[aria-pressed=true], #styling input.picked { outline: 2px solid #ff9850; outline-offset: 1px; }
+#styling button:hover, #styling button:focus-visible { border-color: white; }
+#paint-finish button, #styling .paint-actions button { flex: 1; padding-inline: 3px; }
+#styling #paint-view, #inspect-car button { background: #ff9850; color: #111923; }
+#styling small { font-size: 12px; color: #aab8c6; }
+#garage.inspecting { background: transparent; }
+#garage.inspecting > :not(#inspect-car) { display: none; }
+#garage #inspect-car {
+  pointer-events: auto;
+  position: absolute; bottom: max(16px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  width: min(460px,94%); padding: 10px 14px; background: #101923ef; border: 1px solid #ffffff33; border-radius: 12px;
+}
+#inspect-car input { min-width: 0; flex: 1; accent-color: #ff9850; height: 36px; }

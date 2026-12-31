@@ -1,4 +1,5 @@
 import { contactShadow } from "./trackDetail.js";
+import { positionWheel, rideHeight } from "./stance.js";
 import * as THREE from "three";
 import { createCarMesh } from "./carMesh.js";
 import { createWheelRig } from "./wheelRig.js";
@@ -81,6 +82,7 @@ export function syncVehicleMesh(mesh, state, dt) {
     mesh.group.add(mesh.chassis);
   }
   mesh.chassis.scale.z = 1 - (state.damage || 0) * .065;
+  if (mesh.appearance) rideHeight(mesh,dt);
   mesh.chassis.rotation.set(state.pitch || 0, 0, state.roll || 0);
   mesh.updateCockpit?.(state, dt);
   if (!mesh.wheels?.length) return;
@@ -91,7 +93,8 @@ export function syncVehicleMesh(mesh, state, dt) {
     const spinNode = wheel.userData.spin || wheel;
     const tyre = state.wheels?.[i];
     wheel.userData.rideY ??= wheel.position.y;
-    wheel.rotation.z = (i % 2 ? -1 : 1) * (state.camber || 0);
+    if(mesh.appearance) positionWheel(wheel,i,mesh.appearance,state.camber || 0);
+    else wheel.rotation.z = (i % 2 ? -1 : 1) * (state.camber || 0);
     wheel.rotation.y = (i < 2 ? state.wheelAngle ?? state.steerVisual * .45 : 0) + (i % 2 ? -1 : 1) * (state.toe || 0);
     wheel.position.y = wheel.userData.rideY + (tyre?.travel || 0) * .42;
     spinNode.rotation.x += tyre ? tyre.omega * dt : wheel.userData.steer ? spin : rear;
