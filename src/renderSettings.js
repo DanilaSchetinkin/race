@@ -118,6 +118,7 @@ export function prepareAutoGarage(renderer,composer,bloom,scene,mapId){
   else return;
   applyRendererQuality(renderer,composer,bloom);
   applySceneQuality(scene);
+  return true;
 }
 let hdrAvailable=true;
 const composerRatios=new WeakMap();
@@ -169,11 +170,11 @@ export function applyRendererQuality(renderer, composer, bloom) {
   return quality;
 }
 
-export function updateAutoQuality(ms,renderer,composer,bloom,scene){
+export function updateAutoQuality(ms,renderer,composer,bloom,scene,defer=false){
  if(!autoActive)return false;
  const scale=auto.scale;
  const previous=auto.measurement;
- const changed=auto.sample(ms);
+ const changed=auto.sample(ms,defer);
  if(changed||(!previous&&auto.measurement))saveProfile();
  if(!changed){
    if(scale===auto.scale)return false;

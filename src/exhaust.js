@@ -58,11 +58,13 @@ export function createExhaust(mesh, id) {
   root.visible=false;
   (mesh.chassis || mesh.group).add(root);
   let life=0;
-  return (pop,dt)=>{
+  const update=(pop,dt)=>{
     life=pop ? 1 : Math.max(0,life-dt/.115);
     root.visible=life>0;
     if(!root.visible)return;
     root.scale.set(1,Math.sqrt(life),life*(.9+.1*Math.cos(life*23)));
     for(const flame of root.children) flame.material.opacity=.85*life;
   };
+  update.warmupObjects=()=>root.children;
+  return update;
 }

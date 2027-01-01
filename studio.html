@@ -74,7 +74,7 @@ let car;
 try{
   car=await (fleet[spec.id]?loadFleetCar(spec):spec.id==="rx7"?loadRx7Mesh():spec.id==="aoyama"?loadAoyamaMesh():loadS15Mesh());
   await installInterior(car,spec);
-  bindStyle(car.group,spec)(readStyle(spec.id));
+  bindStyle(car.group,spec,car)(readStyle(spec.id));
 }catch(error){el("status").textContent="Не удалось загрузить модель: "+error.message;throw error;}
 el("save").hidden=spec.id!=="s15";scene.add(car.group);
 const exhaust=createExhaust(car,spec.id);

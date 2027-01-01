@@ -44,3 +44,17 @@
   width: min(460px,94%); padding: 10px 14px; background: #101923ef; border: 1px solid #ffffff33; border-radius: 12px;
 }
 #inspect-car input { min-width: 0; flex: 1; accent-color: #ff9850; height: 36px; }
+
+#garage-builds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#styling .build-card{position:relative;overflow:hidden;text-align:left;isolation:isolate;min-height:80px;padding:12px 10px 11px;background:linear-gradient(120deg,#172231,#0b131e);border-radius:10px;display:grid;align-content:end;gap:4px}
+#styling .build-card:before,#styling .build-card:after{content:"";position:absolute;pointer-events:none;z-index:-1;transform:skewX(-38deg)}
+#styling .build-card:before{background:linear-gradient(110deg,#fff1,transparent 58%),linear-gradient(180deg,var(--base),transparent 118%);width:45%;height:100%;right:-6%;top:0;border-left:3px solid var(--accent)}
+#styling .build-card:after{right:42%;top:0;width:5%;height:100%;background:linear-gradient(var(--base),transparent 85%)}
+#styling .build-card strong,#styling .build-card span{text-shadow:0 1px 3px #000,0 1px 9px #000}
+#styling .build-card strong{font-size:16px;letter-spacing:-.3px;color:#fff}
+#styling .build-card span{font-size:11px;color:#dde7f4;font-weight:500}
+#styling .build-card[aria-pressed=true]{border-color:#ff9850;outline:1px solid #ff9850;background:#32221b}
+#styling .build-card[aria-pressed=true] strong{color:#ffcca2}
+#styling #garage-restore:disabled{display:none}
+#styling #style-builds small{line-height:1.45}
+@media(max-width:440px){#styling .build-card strong{font-size:14px}#styling .build-card span{font-size:10px}#styling #style-tabs button{padding-inline:6px;min-height:36px}}

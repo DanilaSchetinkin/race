@@ -23,6 +23,10 @@ const drift = {
 
 export function chassisKit(car, name) {
   const base = { ...stock, preload: 0 };
-  if (name !== "drift" || !Object.hasOwn(drift, car)) return base;
-  return { ...base, camber: -2.5, spring: 115, preload: 260, ...drift[car] };
+  if (!Object.hasOwn(drift,car) || !["drift","arc","sharp"].includes(name)) return base;
+  const tune={ ...base, camber: -2.5, spring: 115, preload: 260, ...drift[car] };
+  // Just selectable garage values. No additional force or target angle.
+  if(name==="arc")return {...tune, lock:tune.lock-1, diff:tune.diff-5};
+  if(name==="sharp")return {...tune, lock:tune.lock+1, diff:tune.diff+5, rear:Math.round(tune.rear*10+1)/10};
+  return tune;
 }

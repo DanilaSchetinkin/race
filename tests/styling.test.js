@@ -169,3 +169,53 @@ test("paint stays local, keeps material hooks, and resets exactly", () => {
   assert.equal(a.roughness,original.roughness);
   assert.equal(a.clearcoat,original.clearcoat);
 });
+
+import { buildsFor, wraps } from "../src/garageBuilds.js";
+import { bindStreetAero } from "../src/streetAero.js";
+import { Color, Box3 } from "three";
+
+test("14 garage designs: stable roundtrip, invalid paint options ignored",()=>{
+  let count=0;
+  for(const id of ["rx7","aoyama","kaze","s15"]){
+    const kits=buildsFor(id);
+    assert.ok(kits.length>=3);
+    const signatures=new Set();
+    for(const {style} of kits) {
+      const normalized=cleanStyle(style);
+      for(const field of Object.keys(style))assert.equal(normalized[field],style[field],id+" "+field);
+      assert.ok(wraps.includes(normalized.wrap||""));
+      assert.deepEqual(cleanStyle(JSON.parse(JSON.stringify(normalized))),normalized);
+      signatures.add(JSON.stringify(normalized));
+      count++;
+    }
+    assert.equal(signatures.size,kits.length);
+  }
+  assert.equal(count,14);
+  assert.deepEqual(buildsFor("constructor"),[]);
+  assert.deepEqual(cleanStyle({aero:["wide"],wrap:"toString"}),cleanStyle({}));
+});
+
+test("street aero is cached, clears on reset and hides in cockpit",()=>{
+  for(const id of ["rx7","aoyama","kaze"]){
+    const root=new Group();
+    const wheels=[1,-1,1,-1].map((s,i)=>{
+      const w=new Group();w.position.set(.76*s,.32,i<2?1.28:-1.18);return w;
+    });
+    let driver=false;
+    const mesh={wheels,setInterior(value){driver=value;}};
+    const apply=bindStreetAero(root,id,mesh,new Color(0xff7700));
+    const kit=root.getObjectByName("Garage bodywork");
+    for(const aero of ["wide","street","track","wide"]){
+      apply({aero});
+      assert.equal(kit.children.filter(c=>c.visible).length,1);
+      const active=kit.getObjectByName("garage-aero-"+aero);
+      assert.equal(active.children.length,2);
+      const bounds=new Box3().setFromObject(active);
+      assert.ok(bounds.min.y>.05 && bounds.max.y<1 && bounds.min.x>-1.1 && bounds.max.x<1.1);
+    }
+    assert.equal(kit.children.length,3);
+    mesh.setInterior(true);assert.ok(driver&&!kit.visible);
+    mesh.setInterior(false);assert.ok(!driver&&kit.visible);
+    apply({});assert.ok(kit.children.every(c=>!c.visible));
+  }
+});

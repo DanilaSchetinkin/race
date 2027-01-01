@@ -1,3 +1,5 @@
+import { buildsFor, wraps, graphicsGLSL } from "./garageBuilds.js";
+import { bindStreetAero } from "./streetAero.js";
 import { Color, Vector4 } from "three";
 import { wheelFace } from "./finishes.js";
 import { bindRoadAero } from "./roadAero.js";
@@ -6,6 +8,8 @@ import { bindStance, cleanStance, stanceRanges } from "./stance.js";
 
 const beamColors = { warm:0xffce81, white:0xfff6e8, ice:0xb8dbff };
 const designs = {
+  aero: ["Обвес", {"":"Сток",street:"Street",track:"Track",wide:"Wide"}],
+  wrap: ["Графика", {"":"Нет",carbon:"Капот",sprint:"Sprint",circuit:"Circuit",panda:"Panda",sunset:"Sunset"}],
   spokes: ["Дизайн дисков", {"":"Сток", five:"5 спиц", split:"5 двойных", three:"Трио", six:"6 спиц", seven:"Турбина",
     blades:"Лопасти", twin:"6 двойных", mesh:"Сетка", rally:"Ралли", wire:"Плетение", dish:"Глубокие"}],
   beam: ["Свет фар", {"":"Сток", warm:"3000 K", white:"5000 K", ice:"8000 K"}],
@@ -30,7 +34,7 @@ export function cleanStyle(data) {
     ring: color(data?.ring), smoke: color(data?.smoke),
     body: color(data?.body), rims: color(data?.rims), stripes: color(data?.stripes), neon: color(data?.neon),
     finish: valid(coatings, data?.finish),
-    ...Object.fromEntries(Object.entries(designs).map(([field,[,options]])=>[field,valid(options,data?.[field])]))
+    ...Object.fromEntries(Object.entries(designs).filter(([field])=>!["aero","wrap"].includes(field)||valid(designs[field][1],data?.[field])).map(([field,[,options]])=>[field,valid(options,data?.[field])]))
   };
 }
 
@@ -46,6 +50,7 @@ export function bindStyle(root, spec={width:1.85,length:4.45}, mesh) {
   const lamps=[], windows=[];
   const parts = new Map();
   const faces = new Map();
+  const wrapId={value:0};
   const stripe = { value: new Vector4(0,0,0,0) };
   root.traverse(node => {
     if(node.userData.headlight && node.isSpotLight) lamps.push([node.color,node.color.clone()]);
@@ -67,13 +72,15 @@ export function bindStyle(root, spec={width:1.85,length:4.45}, mesh) {
       const material = source.clone();
       if (body) {
         material.onBeforeRender = source.onBeforeRender;
-        material.customProgramCacheKey = () => source.customProgramCacheKey() + "-twin-stripe";
+        material.customProgramCacheKey = () => source.customProgramCacheKey() + "-garage-graphics-1";
         material.onBeforeCompile = (shader, renderer) => {
           source.onBeforeCompile(shader, renderer);
           shader.uniforms.stripeColor = stripe;
+          shader.uniforms.wrapId = wrapId;
           // Use the existing vehicle coordinates so adjoining panels line up.
-          shader.fragmentShader = "uniform vec4 stripeColor;\n" + shader.fragmentShader.replace(
+          shader.fragmentShader = "uniform float wrapId; uniform vec4 stripeColor;\n" + shader.fragmentShader.replace(
             "#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+            ${graphicsGLSL}
             float bandDistance = abs(abs(vFinishCoord.x) - 0.125);
             float aaWidth = max(0.001, fwidth(vFinishCoord.x) * 0.5);
             float band = 1.0 - smoothstep(0.095-aaWidth, 0.095+aaWidth, bandDistance);
@@ -87,6 +94,8 @@ export function bindStyle(root, spec={width:1.85,length:4.45}, mesh) {
     node.material = parts.get(source).material;
   });
   const aero = bindRoadAero(root);
+  const paint=[...parts.values()].find(x=>x.body)?.material;
+  const street=bindStreetAero(root,spec.id,mesh,paint?.color);
   const glow = bindUnderglow(root,aero?{width:1.75,length:4.445}:spec);
   const apply = data => {
     const style = cleanStyle(data);
@@ -101,6 +110,7 @@ export function bindStyle(root, spec={width:1.85,length:4.45}, mesh) {
     for (const [node,original] of faces) {
       node.geometry = style.spokes ? wheelFace(node.userData.spokeProfile,style.spokes) : original;
     }
+    wrapId.value=Math.max(0,wraps.indexOf(style.wrap));
     aero?.(style);
     const ink = new Color(style.stripes || "#ffffff");
     stripe.value.set(ink.r, ink.g, ink.b, style.stripes ? 1 : 0);
@@ -113,7 +123,9 @@ export function bindStyle(root, spec={width:1.85,length:4.45}, mesh) {
         for (const key of Object.keys(coatings.gloss)) material[key] = finish[key];
       }
     }
+    street?.(style);
   };
+  apply.hasStreet=!!street;
   apply.hasAero = !!aero;
   apply.hasSpokes = faces.size > 0;
   apply.hasFit = !!stance?.supported;
@@ -147,7 +159,7 @@ export function createStylePanel(onView) {
     if (swatch) btn.style.setProperty("--paint", value);
     else btn.textContent = label;
     btn.onclick = () => change({ [field]: value });
-    refresh.push(() => btn.setAttribute("aria-pressed", style[field] === value));
+    refresh.push(() => btn.setAttribute("aria-pressed", (style[field]??"") === value));
     row.append(btn);
   }
   function palette(field, title, colors) {
@@ -186,11 +198,11 @@ export function createStylePanel(onView) {
     row.setAttribute("aria-label", title);
     for (const [value,name] of Object.entries(options)) choice(row,field,value,name);
     block.append(title,row);
-    const page=field==="spokes" ? "wheels" : ["beam","fire"].includes(field) ? "light" : "parts";
+    const page=field==="wrap"?"colors":field==="spokes" ? "wheels" : ["beam","fire"].includes(field) ? "light" : "parts";
     el("style-"+page).append(block);
     rows.set(field,block);
   }
-  const tabs=["colors","parts","wheels","light"];
+  const tabs=["builds","colors","parts","wheels","light"];
   function showTab(active) {
     for (const id of tabs) {
       el("style-"+id).hidden=id!==active;
@@ -240,7 +252,48 @@ export function createStylePanel(onView) {
   palette("ring","Подсветка дисков",[white,ice,["#278bff","Синий"],["#af48ff","Фиолетовый"],red,gold]);
   palette("smoke","Дым от шин",[white,ice,["#af48ff","Фиолетовый"],["#ff2592","Розовый"],red]);
   palette("neon","Подсветка днища",[ice,["#278bff","Синий"],["#af48ff","Фиолетовый"],["#ff2592","Розовый"],red,["#99ff39","Лайм"]]);
-  el("paint-reset").onclick = () => change(cleanStyle(null));
+  const list=el("garage-builds"), restore=el("garage-restore");
+  const backups=new Map();
+  let active=[];
+  function renderBuilds(id) {
+    list.replaceChildren();
+    active=[];
+    try {
+      const raw=localStorage.getItem(key+".before");
+      if(raw&&!backups.has(key)) backups.set(key,cleanStyle(JSON.parse(raw)));
+    } catch {}
+    for(const entry of buildsFor(id)){
+      const sample=cleanStyle(entry.style);
+      const b=document.createElement("button");
+      b.type="button";
+      b.className="build-card";
+      b.style.setProperty("--base",sample.body);
+      b.style.setProperty("--accent",sample.rims);
+      const name=document.createElement("strong"), note=document.createElement("span");
+      name.textContent=entry.name;
+      note.textContent=entry.note;
+      b.append(name,note);
+      b.onclick=()=>{
+        // Keep the last individual design across comparisons and browser restarts.
+        if(!active.some(item=>item.button.getAttribute("aria-pressed")==="true")){
+          backups.set(key,style);
+          try { localStorage.setItem(key+".before",JSON.stringify(style)); } catch {}
+        }
+        change({...cleanStyle(null),aero:"",wrap:"",...sample});
+      };
+      list.append(b);
+      active.push({button:b,signature:JSON.stringify(sample)});
+    }
+  }
+  refresh.push(()=>{
+    const signature=JSON.stringify(style);
+    for(const {button,signature:s} of active) button.setAttribute("aria-pressed",signature===s);
+    restore.disabled=!backups.has(key);
+  });
+  restore.onclick=()=>{
+    if(backups.has(key))change({...cleanStyle(null),aero:"",wrap:"",...backups.get(key)});
+  };
+  el("paint-reset").onclick = () => change({...cleanStyle(null),aero:"",wrap:""});
   el("paint-view").onclick = () => onView(true);
   return {
     loading() { controls.disabled = true; status.textContent = "Загрузка модели…"; },
@@ -248,15 +301,33 @@ export function createStylePanel(onView) {
       key = "drift.style.v1." + id;
       apply = update;
       style = readStyle(id);
+      // The shareable garage link previews a look without modifying saved data.
+      const query=new URLSearchParams(location.search);
+      const slot=query.get("look");
+      const preview=query.get("garage")===id && /^[0-3]$/.test(slot) &&
+        !query.has("room") && !query.has("lan") && !query.has("practice") && buildsFor(id)[Number(slot)];
+      let showingDemo=false;
+      if(preview){
+        try {
+          if(localStorage.getItem(key)===null){
+            style=cleanStyle(preview.style);
+            showingDemo=true;
+            backups.set(key,cleanStyle(null));
+          }
+        } catch {}
+      }
+      renderBuilds(id);
+      rows.get("aero").hidden=!apply.hasStreet;
+      for(const field of ["lip","hood","wing"])rows.get(field).hidden=!apply.hasAero;
       rows.get("spokes").hidden=!apply.hasSpokes;
       for (const control of fitOnly) control.hidden=!apply.hasFit;
       tint.hidden=!apply.hasGlass;
-      el("style-parts-btn").hidden=!apply.hasAero;
-      if (!apply.hasAero && !el("style-parts").hidden) showTab("wheels");
+      el("style-parts-btn").hidden=!apply.hasAero&&!apply.hasStreet;
+      if (!apply.hasStreet && !apply.hasAero && !el("style-parts").hidden) showTab("wheels");
       apply(style);
       refresh.forEach(render => render());
       controls.disabled = false;
-      status.textContent = "Автосохранение для этой машины · видно только тебе";
+      status.textContent = showingDemo?"Предпросмотр · нажми на сборку для сохранения":"Автосохранение для этой машины · видно только тебе";
     }
   };
 }

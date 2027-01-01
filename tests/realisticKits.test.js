@@ -162,3 +162,14 @@ test("a tap trims the angle and handbrake or reset releases the steering assista
   assert.equal(s.rackRate,0);
   assert.equal(s.rackSlip,null);
 });
+
+test("arc and sharp presets share the same engine and stay distinct in a 65 km/h dry turn",()=>{
+  for (const car of ACTIVE_CARS) {
+    const arc=chassisKit(car.id,"arc"), sharp=chassisKit(car.id,"sharp");
+    assert.equal(arc.power,stock.power); assert.equal(sharp.boost,stock.boost);
+    for(const dir of [-1,1]){
+      const a=trial(car,arc,{dir}), b=trial(car,sharp,{dir});
+      assert.ok(a.end>16 && a.end<37 && b.end>a.end+7 && b.peak<54,car.id);
+    }
+  }
+});

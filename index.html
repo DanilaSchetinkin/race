@@ -129,6 +129,8 @@
           <label id="kit-row" hidden>Ходовая
             <select id="chassis-kit">
               <option value="drift">Дрифт</option>
+              <option value="arc">Длинная дуга</option>
+              <option value="sharp">Острый вход</option>
               <option value="factory">Заводская</option>
               <option value="custom">Своя настройка</option>
             </select>
@@ -180,12 +182,18 @@
             <summary>Внешний вид</summary>
             <fieldset disabled>
                 <div id="style-tabs" role="group" aria-label="Внешний вид">
-                  <button type="button" id="style-colors-btn" aria-pressed="true" aria-controls="style-colors">Окраска</button>
+                  <button type="button" id="style-builds-btn" aria-pressed="true" aria-controls="style-builds">Сборки</button>
+                  <button type="button" id="style-colors-btn" aria-pressed="false" aria-controls="style-colors">Окраска</button>
                   <button type="button" id="style-wheels-btn" aria-pressed="false" aria-controls="style-wheels">Колёса</button>
                   <button type="button" id="style-light-btn" aria-pressed="false" aria-controls="style-light">Свет</button>
                   <button type="button" id="style-parts-btn" aria-pressed="false" aria-controls="style-parts">Детали</button>
                 </div>
-                <div id="style-colors">
+                <div id="style-builds">
+                  <div id="garage-builds" role="group" aria-label="Готовые образы"></div>
+                  <button id="garage-restore" type="button" disabled>Вернуть свой вид</button>
+                  <small>Меняется только внешний вид. Для настройки заноса: Заезд → Realistic → Ходовая.</small>
+                </div>
+                <div id="style-colors" hidden>
                   <div id="paint-body"></div>
                   <div id="paint-finish" role="group" aria-label="Покрытие кузова"></div>
                   <div id="paint-rims"></div>

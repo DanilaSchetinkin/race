@@ -572,3 +572,53 @@ test('sign atlas deduplicates images, pads all edges and preserves individual br
   assert.match(shader.fragmentShader,/diffuseColor.rgb\*vPanelGlow/);
   assert.equal(group.flush(),undefined);
 });
+
+import {waitForWarmFrame} from "../src/warmFrame.js";
+
+test("auto holds the current lighting pipeline during a drive; changes only in the garage",()=>{
+  const tier=adaptiveQuality("medium","medium");
+  for(let i=0;i<65;i++)assert.equal(tier.sample(40,true),null);
+  assert.equal(tier.enterGarage(),false);
+  for(let i=0;i<130;i++)assert.equal(tier.sample(40,true),null);
+  assert.equal(tier.tier,"medium");
+  assert.equal(tier.enterGarage(),true);
+  assert.equal(tier.tier,"low");
+  assert.equal(tier.enterGarage(),false);
+  for(let i=0;i<800;i++)tier.sample(10,true);
+  assert.equal(tier.tier,"low");
+  assert.equal(tier.enterGarage(),true);
+  assert.equal(tier.tier,"medium");
+});
+test("isolated stutters and an explicit reset do not queue an automatic downgrade",()=>{
+  const a=adaptiveQuality("medium","medium");
+  for(let i=0;i<65;i++)a.sample(40,true);
+  for(let i=0;i<260;i++)a.sample(10,true);
+  assert.equal(a.enterGarage(),false);
+  for(let i=0;i<130;i++)a.sample(40,true);
+  a.reset("medium");
+  assert.equal(a.enterGarage(),false);
+  assert.equal(a.tier,"medium");
+});
+test("warm-up only polls the GPU asynchronously and cancels obsolete car loads",async()=>{
+  let polls=0,frames=0,deletes=0;
+  const gl={TIMEOUT_EXPIRED:1,isContextLost:()=>false,fenceSync:()=>({}),flush(){},
+    clientWaitSync(sync,flags,timeout){assert.equal(timeout,0);return ++polls===1?1:2;},deleteSync(){deletes++;}};
+  await waitForWarmFrame(gl,()=>false,async()=>frames++);
+  assert.deepEqual([frames,polls,deletes],[2,2,1]);
+  await waitForWarmFrame(gl,()=>frames>2,async()=>frames++);
+  assert.deepEqual([frames,polls,deletes],[3,2,2]);
+  await waitForWarmFrame({...gl,isContextLost:()=>true},()=>false,async()=>frames++);
+  assert.deepEqual([frames,polls,deletes],[3,2,2]);
+});
+
+test("Auto cancels a queued downgrade on recovery; frame samples cannot cross maps",()=>{
+  const tier=adaptiveQuality("medium","medium");
+  for(let i=0;i<130;i++)tier.sample(40,true);
+  for(let i=0;i<260;i++)tier.sample(10,true);
+  assert.equal(tier.enterGarage(),false);
+  assert.equal(tier.tier,"medium");
+  for(let i=0;i<130;i++)tier.sample(40,true);
+  tier.reset("high");
+  assert.equal(tier.enterGarage(),false);
+  assert.equal(tier.tier,"medium");
+});

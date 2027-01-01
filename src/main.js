@@ -13,6 +13,7 @@ import { initTextures } from "./loadModel.js";
 import { fleet, loadFleetCar, installInterior, preloadCockpit } from "./fleet.js";
 import { DRIVER, nextCamera, createDriverView } from "./driverView.js";
 import { createRearMirror } from "./cockpitMirror.js";
+import { waitForWarmFrame } from "./warmFrame.js";
 import { createSideMirrors } from "./sideMirrorsV5.js";
 import { createPerformancePanel } from "./performanceV6.js";
 import { createTouchState, portraitFovBonus } from "./mobileTouch.js";
@@ -236,7 +237,7 @@ function showHandling(){
   const solo=partyMode==="solo"&&!net?.active;
   const current=chosenHandling();
   const kit=document.getElementById("chassis-kit").value;
-  const defaultAssist=params.has("transfer")?params.get("transfer")==="1":kit==="drift";
+  const defaultAssist=params.has("transfer")?params.get("transfer")==="1":["drift","arc","sharp"].includes(kit);
   transferAssist.checked=transferChoices.get(selected.id+"."+kit)??defaultAssist;
   for(const button of handlingList.children){
     const active=button.dataset.handling===current;
@@ -312,7 +313,9 @@ function rebuildLapEvent() {
   lapEvent = createLapEvent(course, { infinite: selectedMode.infinite });
 }
 
-let selected = ACTIVE_CARS.find((car) => car.id === (practiceLink ? "s15" : "kaze")) || ACTIVE_CARS[0];
+const garageLink=!params.has("room")&&!params.has("lan")&&!params.has("practice")&&
+  ACTIVE_CARS.find(car=>car.id===params.get("garage"));
+let selected = garageLink || ACTIVE_CARS.find((car) => car.id === (practiceLink ? "s15" : "kaze")) || ACTIVE_CARS[0];
 let mesh = { group: new THREE.Group(), wheels: [] };
 mesh.group.userData.keep = true;
 scene.add(mesh.group);
@@ -576,8 +579,10 @@ function canStartDrive() {
 
 // Prepare the visible exterior for the same target used by RenderPass.
 // Keep the menu interactive while the driver compiles the shaders.
-async function warmGarage(){
-  if(!renderer.extensions.has("KHR_parallel_shader_compile"))return;
+async function warmGarage(ticket){
+  const parallel=renderer.extensions.has("KHR_parallel_shader_compile");
+  const car=mesh;
+  car.exhaust??=createExhaust(car,selected.id);
   const visible=new THREE.Group();
   scene.traverseVisible(node=>{
     if(node.material)visible.children.push(node); // Read-only view, no reparenting.
@@ -587,13 +592,58 @@ async function warmGarage(){
   let ready;
   try{
     renderer.setRenderTarget(composer.readBuffer);
-    ready=renderer.compileAsync(visible,camera,scene);
+    if(parallel)ready=renderer.compileAsync(visible,camera,scene);
+    else renderer.compile(visible,camera,scene);
   }finally{
     renderer.setRenderTarget(previous);
   }
   await ready;
+  if(ticket!==preparation||mesh!==car||contextSuspended||playing)return;
+  // The drive camera swaps wheel meshes and disables RX-7 refraction.
+  // Compile that material permutation, not just the showroom one.
+  const drive=new THREE.Group();
+  const extra=car.exhaust.warmupObjects();
+  const view=camera.clone();
+  view.clearViewOffset();
+  const at=car.group.position;
+  const rig=cameraRig(),sx=Math.sin(state.yaw),sz=Math.cos(state.yaw);
+  view.position.set(at.x-sx*rig.back,Math.min(cameraCeiling(at.y),at.y+rig.height),at.z-sz*rig.back);
+  view.lookAt(at.x+sx*rig.lookAhead*.56,at.y+1.08,at.z+sz*rig.lookAhead*.56);
+  view.fov=(world.kind==="touge"?55:62)+portraitFovBonus(view.aspect,mobileRenderDevice);
+  view.updateProjectionMatrix();
+  const target=renderer.getRenderTarget();
+  try{
+    car.detail?.update(6);
+    car.group.traverseVisible(node=>{if(node.material)drive.children.push(node);});
+    drive.children.push(...extra);
+    renderer.setRenderTarget(composer.readBuffer);
+    if(parallel)ready=renderer.compileAsync(drive,view,scene);
+    else renderer.compile(drive,view,scene);
+  }finally{
+    renderer.setRenderTarget(target);
+    car.detail?.restore();
+  }
+  await ready;
+  if(ticket!==preparation||mesh!==car||contextSuspended||playing)return;
+  // A real offscreen draw also primes driver pipelines and uploads geometry.
+  const prev=renderer.getRenderTarget(),shadow=renderer.shadowMap.needsUpdate;
+  try{
+    car.detail?.update(6);
+    renderer.setRenderTarget(composer.readBuffer);
+    renderer.shadowMap.needsUpdate=getQuality().shadows;
+    updateNightShadows(scene,view,state,getQuality().name);
+    renderer.render(scene,view);
+  }finally{
+    car.detail?.restore();
+    renderer.shadowMap.needsUpdate=shadow;
+    renderer.setRenderTarget(prev);
+  }
+  await waitForWarmFrame(renderer.getContext(),()=>ticket!==preparation||playing||contextSuspended);
 }
 
+document.getElementById("quality").addEventListener("change",()=>{
+  queueMicrotask(()=>{if(!playing&&meshReady)prepareGarage();});
+});
 let garageWarm=false;
 let preparation=0,carWarning="";
 async function prepareGarage(){
@@ -602,7 +652,7 @@ async function prepareGarage(){
   startBtn.disabled=true;
   setLoadStatus("Подготовка графики…");
   updateLocalLights(scene,camera,performance.now());
-  try{await warmGarage();}catch(error){console.warn("Shader warm-up skipped",error);}
+  try{await warmGarage(ticket);}catch(error){console.warn("Shader warm-up skipped",error);}
   if(ticket!==preparation)return;
   garageWarm=true;
   scene.userData.v7LightTime=-Infinity;
@@ -687,7 +737,7 @@ function showGarage() {
   garageTools.leave();
   feedback.clear();
   playing = false;
-  prepareAutoGarage(renderer,composer,bloom,scene);
+  const qualityChanged=prepareAutoGarage(renderer,composer,bloom,scene);
   cameraMode = 0;
   mesh.setInterior?.(false);
   hud.classList.remove("driver");
@@ -708,6 +758,7 @@ function showGarage() {
   if (net?.host && (net !== lanNet || net.session().phase !== "lobby")) net.setSession({ phase: "lobby" });
   else if (net?.active && net.session().phase === "drive") guestParked = true;
   renderGarage();
+  if(qualityChanged && meshReady)prepareGarage();
 }
 
 function syncTouchPad() {
@@ -1015,7 +1066,7 @@ function tick(now) {
   lastTime = now;
   updateUrbanAtmosphere(scene,dt);
   updateVisualRoad(dt);
-  if(playing&&!pausedV7&&!finished&&!garageTools.active&&!document.hidden)updateAutoQuality(dt*1000,renderer,composer,bloom,scene);
+  if(playing&&!pausedV7&&!finished&&!garageTools.active&&!document.hidden)updateAutoQuality(dt*1000,renderer,composer,bloom,scene,true);
   const q=getQuality(),qualityName=q.name;
   if(playing||garageTools.active)updateLocalLights(scene,camera,now);
   const qualityStatus=document.getElementById("quality-status");if(qualityStatus&&qualityStatus.textContent!==qualityLabel())qualityStatus.textContent=qualityLabel();
@@ -1540,6 +1591,7 @@ applyRendererQuality(renderer, composer, bloom);
 refreshGraphicsInfo();
 renderGarage();
 frameGarage();
+if(garageLink) garage.querySelector('[data-page="car-page"]').click();
 setCar(selected);
 window.__roadReflection=()=>planarRoad.stats();
 window.__nightBloom=()=>bloom.stats();

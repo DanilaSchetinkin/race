@@ -5,7 +5,8 @@ export function adaptiveQuality(initial='medium',ceiling='high',{deferHigh=false
  const clamp=name=>tiers[Math.min(maxTier,tiers.indexOf(name))];
  let tier=clamp(tiers.includes(initial)?initial:'medium'),elapsed=0,f=[],good=0,scale=1;
  let goal=60, measurement=null, pending=false, trialFailed=false;
- function clearWindow(){elapsed=0;f=[];good=0;measurement=null;pending=false;}
+ let queued=null, pressure=0;
+ function clearWindow(){queued=null;pressure=0;elapsed=0;f=[];good=0;measurement=null;pending=false;}
  return {
   get tier(){return tier;},
   get scale(){return scale;},
@@ -20,12 +21,13 @@ export function adaptiveQuality(initial='medium',ceiling='high',{deferHigh=false
     tier=tiers.includes(name)?clamp(name):tier;scale=1;clearWindow();trialFailed=false;
   },
   enterGarage(){
-    const upgrade=pending;
-    if(upgrade)tier='high';
+    const next=pending?'high':queued;
     clearWindow();
-    return upgrade;
+    if(!next||next===tier)return false;
+    tier=next;scale=1;
+    return true;
   },
-  sample(ms){
+  sample(ms,defer=false){
    if(!Number.isFinite(ms)||ms<2||ms>1500)return null;
    elapsed+=ms;f.push(ms);
    if(elapsed<2600||f.length<16)return null;
@@ -48,6 +50,7 @@ export function adaptiveQuality(initial='medium',ceiling='high',{deferHigh=false
      // Require ample headroom for the larger shadow maps and SMAA.
      // Never compile High shaders in the middle of a race.
      if(deferHigh&&tier==='medium'&&maxTier===2){
+       queued=null;pressure=0;
        if(!trialFailed&&avg<12*budget&&p95<16*budget){
          if(++good>=3)pending=true;
        }else{good=0;pending=false;}
@@ -59,6 +62,18 @@ export function adaptiveQuality(initial='medium',ceiling='high',{deferHigh=false
        good=0;
      }
    } else {good=0;pending=false;}
+   // Structural changes can recompile lighting and shadow programs mid-drive.
+   // Keep pixel scaling live, but apply a new tier on returning to the garage.
+   if(defer){
+     if(tiers.indexOf(next)<tiers.indexOf(tier)){
+       queued=++pressure>=2?next:null;
+     }else{
+       pressure=0;
+       if(next!==tier)queued=next;
+       else if(!good || tiers.indexOf(queued)<tiers.indexOf(tier))queued=null;
+     }
+     return null;
+   }
    if(next===tier)return null;tier=next;return tier;
   }
  };
