@@ -1,3 +1,4 @@
+import {cullStaticInstances} from "./staticVisibility.js";
 import { applyTougePbr, stratifiedRockGeometry } from "./tougeTextures.js";
 import * as T from "three";
 import { randomStream } from "./random.js";
@@ -6,7 +7,7 @@ import { makeRockMaps } from "./materials.js";
 const UP = new T.Vector3(0, 1, 0);
 
 // Batches keep the cost of hundreds of tiny road fittings independent of their count.
-function batch(scene, geometry, material, name, shadow = false) {
+function batch(scene, geometry, material, name, shadow = false, reflectionDistance=0) {
   const transforms = [], tints = [], obj = new T.Object3D();
   function add(position, size, rotation = 0, tint = 0xffffff) {
     obj.position.copy(position);
@@ -29,6 +30,7 @@ function batch(scene, geometry, material, name, shadow = false) {
     mesh.name=name; mesh.castShadow=shadow; mesh.receiveShadow=true;
     mesh.computeBoundingSphere();
     scene.add(mesh);
+    cullStaticInstances(scene,mesh,{reflectionDistance,separateCasters:shadow,cell:shadow?9:18});
   }
   return { add, link, build };
 }
@@ -94,7 +96,7 @@ export function addSceneryRoadside(scene, samples, half, terrain) {
   const stoneTypes=[2.6,7.4,11.3].map((seed,i)=>batch(scene,stratifiedRockGeometry(seed),stoneMat,`Weathered stratified schist ${i}`,true));
   let stoneIndex=0;
   const stone={add(...args){stoneTypes[stoneIndex++%stoneTypes.length].add(...args)},build(){stoneTypes.forEach(b=>b.build());}};
-  const pebbles=batch(scene,stratifiedRockGeometry(19.2,8),new T.MeshStandardMaterial({color:0xb1a99a,roughness:.87}),'Loose gravel behind guardrail',false);
+  const pebbles=batch(scene,stratifiedRockGeometry(19.2,8),new T.MeshStandardMaterial({color:0xb1a99a,roughness:.87}),'Loose gravel behind guardrail',false,14);
   const concrete=batch(scene,new T.CylinderGeometry(.68,1,1,10),
     new T.MeshStandardMaterial({color:0xb1b1a1,roughness:.95}),'concrete utility poles',true);
   const steel=batch(scene,new T.BoxGeometry(1,1,1),
@@ -104,7 +106,7 @@ export function addSceneryRoadside(scene, samples, half, terrain) {
   const ceramic=batch(scene,new T.CylinderGeometry(1,1,1,10),
     new T.MeshStandardMaterial({color:0x545e53,roughness:.42}),'porcelain insulators',false);
   const metal=batch(scene,new T.CylinderGeometry(1,1,1,10),
-    new T.MeshStandardMaterial({color:0xb1b0a7,metalness:.45,roughness:.43}),'rail fasteners',false);
+    new T.MeshStandardMaterial({color:0xb1b0a7,metalness:.45,roughness:.43}),'rail fasteners',false,14);
   const reflect=batch(scene,new T.BoxGeometry(1,1,1),
     new T.MeshStandardMaterial({color:0xffe6ba,emissive:0xa26b21,emissiveIntensity:.23,roughness:.4}),'roadside delineators',false);
 

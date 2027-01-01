@@ -4,6 +4,20 @@ import * as T from "three";
 import { createFx, visualEmissionClock } from "../src/fx.js";
 import { setQuality } from "../src/renderSettings.js";
 
+test("garage prepares hidden tyre materials without emitting or reparenting them",()=>{
+  const {scene,fx,clouds,tracks}=fixture();
+  fx.reset();
+  const jobs=[],textures=[];
+  fx.prepareDrive({initTexture:t=>textures.push(t)},jobs);
+  assert.deepEqual(jobs,[tracks,clouds]);
+  assert.equal(textures[0],clouds.material.map);
+  for(const obj of jobs){
+    assert.equal(obj.visible,false);
+    assert.equal(obj.count,0);
+    assert.equal(obj.parent,scene);
+  }
+});
+
 test("visual tyre effect cadence matches elapsed time on different displays",()=>{
   for (const hz of [13,21,30]) {
     for (const fps of [30,60,90,144]) {
@@ -26,20 +40,32 @@ function fixture(){
   const scene=new T.Scene(),fx=createFx(scene);
   const state={x:100,z:200,y:5,speed:18,yaw:0,vz:18,vx:0,roadPitch:.04,roadRoll:0,rearSpin:1};
   const tracks=scene.children.find(o=>o.isInstancedMesh);
-  return {scene,fx,state,tracks};
+  const clouds=scene.getObjectByName("Tire smoke and rain spray");
+  const camera=new T.PerspectiveCamera();
+  function inspect(){
+    camera.updateMatrixWorld(true);
+    scene.onBeforeRender(null,scene,camera);
+    return Array.from({length:clouds.count},(_,i)=>{
+      const matrix=new T.Matrix4();
+      clouds.getMatrixAt(i,matrix);
+      return {position:new T.Vector3().setFromMatrixPosition(matrix),opacity:clouds.geometry.attributes.color.getW(i)};
+    });
+  }
+  return {scene,fx,state,tracks,clouds,inspect,camera};
 }
 
 test("dry tyre traces persist, and reset clears previous contact pairs",()=>{
-  const {scene,fx,state,tracks}=fixture();
+  const {clouds,inspect,fx,state,tracks}=fixture();
   fx.emit(state,true,1/30);state.z+=.6;fx.emit(state,true,1/30);fx.update(.025);
   assert.equal(tracks.count,2);
-  assert.ok(scene.children.some(o=>o.isSprite&&o.material.opacity>0&&o.visible));
+  assert.ok(clouds.visible && inspect().some(p=>p.opacity>0));
   fx.update(8);
   assert.equal(tracks.count,2);
   fx.reset();
   assert.equal(tracks.count,0);
   assert.equal(tracks.visible,false);
-  assert.ok(scene.children.filter(o=>o.isSprite).every(o=>!o.visible));
+  assert.equal(clouds.visible,false);
+  assert.deepEqual(inspect(),[]);
   state.z+=.6;fx.emit(state,true,1/30);fx.update(.025);
   assert.equal(tracks.count,0);
   state.z+=.6;fx.emit(state,true,1/30);fx.update(.025);
@@ -49,19 +75,41 @@ test("dry tyre traces persist, and reset clears previous contact pairs",()=>{
 });
 
 test("wet tyre spray travels behind the contact and leaves fainter short-lived tracks",()=>{
-  const {scene,fx,state,tracks}=fixture();
+  const {clouds,inspect,fx,state,tracks}=fixture();
   fx.emit(state,true,1/30,true);
-  const spray=scene.children.filter(o=>o.isSprite&&o.visible).slice(-2);
-  assert.equal(spray.length,2);
-  const pos=spray[0].position.clone();
+  fx.update(0);
+  assert.equal(clouds.count,4);
+  const pos=inspect().map(p=>p.position).sort((a,b)=>a.y-b.y)[0];
   fx.update(.1);
-  assert.ok(spray[0].position.z<pos.z);
-  assert.ok(spray[0].position.y>pos.y);
-  assert.ok(spray[0].material.opacity>0);
+  const spray=inspect().filter(p=>p.position.z<pos.z);
+  assert.equal(spray.length,2);
+  assert.ok(spray.every(p=>p.position.y>pos.y&&p.opacity>0));
   state.z+=.6;fx.emit(state,true,1/30,true);fx.update(.025);
   assert.equal(tracks.count,2);
   assert.ok(tracks.geometry.attributes.fade.getX(0)<.30);
   fx.update(8);
+  assert.equal(tracks.count,0);
+});
+
+test("particles sort for each camera and stationary skid matrices are retained",()=>{
+  const {fx,state,tracks,clouds,inspect,camera}=fixture();
+  for(let i=0;i<420;i++){
+    state.z+=.33;
+    fx.emit(state,true,1/30);
+    fx.update(1/30);
+  }
+  assert.equal(tracks.count,768);
+  const version=tracks.instanceMatrix.version;
+  fx.update(.01);
+  assert.equal(tracks.instanceMatrix.version,version);
+  const front=inspect();
+  assert.ok(front.length>60 && front.length<=80);
+  assert.ok(front[0].position.z<front.at(-1).position.z);
+  camera.rotation.y=Math.PI;
+  const rear=inspect();
+  assert.ok(rear[0].position.z>rear.at(-1).position.z);
+  fx.update(20);
+  assert.equal(clouds.count,0);
   assert.equal(tracks.count,0);
 });
 

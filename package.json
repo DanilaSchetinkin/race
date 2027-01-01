@@ -10,6 +10,7 @@
     "test": "node --test ./tests/audio.test.js ./tests/chase.test.js ./tests/chassis.test.js ./tests/driving.test.js ./tests/handling.test.js ./tests/arcade.test.js ./tests/realisticKits.test.js ./tests/laps.test.js ./tests/models.test.js ./tests/net.test.js ./tests/physics.test.js ./tests/scoring.test.js ./tests/fx.test.js ./tests/weatherVisual.test.js ./tests/sideMirrors.test.js ./tests/performanceV6.test.js ./tests/exterior-materials.test.js ./tests/urbanMotion.test.js ./tests/mobileTouch.test.js ./tests/mobileRender.test.js ./tests/pbr-v62.test.js ./tests/planar-road.test.js ./tests/night-bloom.test.js ./tests/volumetric-light.test.js ./tests/night-grade.test.js ./tests/performance-v7.test.js ./tests/lan-v7.test.js ./tests/styling.test.js"
   },
   "devDependencies": {
+    "meshoptimizer": "1.0.1",
     "vite": "^8.4.3"
   },
   "dependencies": {

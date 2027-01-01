@@ -133,7 +133,7 @@ const scatterFragment=`
   scattering=min(scattering,vec3(.50));
   gl_FragColor=vec4(scattering,packDistance(depth));
  }`;
-const resolveFragment=`
+export const volumeResolveGLSL=`
  varying vec2 vUV;
  ${depthFunctions}
  uniform sampler2D volumeTex;uniform vec2 volumeSize;
@@ -155,8 +155,7 @@ const resolveFragment=`
   }
   return total>.025?sum/total*min(1.,total*4.):vec3(0.);
  }
- void main(){
-  float depth=sceneDistance(vUV);
+ vec4 resolveVolume(float depth){
   vec3 direction=normalize(mat3(cameraWorld)*normalize(viewPoint(vUV,.99)));
   float rayLength=max(0.,min(depth,200.)-7.5);
   float y1=cameraWorld[3].y+direction.y*(7.5+rayLength*.24)-roadY;
@@ -164,8 +163,9 @@ const resolveFragment=`
   float height=.5*(exp(-max(0.,y1-.25)/heightScale)+exp(-max(0.,y2-.25)/heightScale));
   float opacity=min(maximum,1.-exp(-density*mix(.72,1.18,humidity)*rayLength*height));
   vec3 beam=volumeAt(depth)*smoothstep(2.2,6.6,depth);
-  gl_FragColor=vec4(hazeColor*opacity+beam,opacity);
+  return vec4(hazeColor*opacity+beam,opacity);
  }`;
+const resolveFragment=volumeResolveGLSL+"\nvoid main(){gl_FragColor=resolveVolume(sceneDistance(vUV));}";
 const blendFragment=`varying vec2 vUV;uniform sampler2D resolved;void main(){gl_FragColor=texture2D(resolved,vUV);}`;
 function target(name,type){
  const t=new T.WebGLRenderTarget(1,1,{type,depthBuffer:false,stencilBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter});
@@ -236,6 +236,7 @@ export class VolumetricLightPass extends Pass{
   this.quad.material=material;renderer.setRenderTarget(to);this.quad.render(renderer);
  }
  render(renderer,write,read){
+  this.deferredRead=null;
   if(!read.depthTexture)return;
   const lights=this.select(),u=this.scatter.uniforms,cam=this.camera,c=this.config;
   u.tDepth.value=read.depthTexture;u.invProjection.value.copy(cam.projectionMatrixInverse);u.projection.value.copy(cam.projectionMatrix);
@@ -253,6 +254,9 @@ export class VolumetricLightPass extends Pass{
   const autoClear=renderer.autoClear;renderer.autoClear=false;
   try{
    this.draw(renderer,this.scatter,this.volume);
+   // The next contact pass can resolve scattering directly into its colour.
+   // Screen-space reflections still require a fully lit input for ray hits.
+   if(this.canDeferResolve?.()){this.deferredRead=read;return;}
    this.draw(renderer,this.resolve,this.resolved);
    // No texture feedback: the final in-place blend only samples the
    // independent resolved texture, never the active beauty attachments.
@@ -261,6 +265,6 @@ export class VolumetricLightPass extends Pass{
   }finally{renderer.autoClear=autoClear;}
  }
  stats(){return {...this.config,sourceCount:(this.scene.userData.volumetricLamps||[]).length,active:this.enabled?this.selected.length:0,
-  width:this.config.width,height:this.config.height,resolveWidth:this.width,resolveHeight:this.height,passes:this.enabled?3:0,map:this.map,humidity:this.humidity,hdr:this.hdr};}
+  width:this.config.width,height:this.config.height,resolveWidth:this.width,resolveHeight:this.height,passes:this.enabled?(this.deferredRead?1:3):0,map:this.map,humidity:this.humidity,hdr:this.hdr};}
  dispose(){this.volume.dispose();this.resolved.dispose();this.scatter.dispose();this.resolve.dispose();this.blend.dispose();this.quad.dispose();}
 }

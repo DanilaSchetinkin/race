@@ -1,6 +1,6 @@
 import * as T from "three";
 import { randomStream } from "./random.js";
-import { botanicalCluster } from "./vegetationAtlas.js";
+import { addForestBatch, botanicalCluster } from "./vegetationAtlas.js";
 
 const TAU=Math.PI*2;
 const v=(x,y,z)=>new T.Vector3(x,y,z);
@@ -8,28 +8,16 @@ const UP=v(0,1,0);
 export const natureExcluded=(terrain,x,z,padding=0)=>
   (terrain.visualExclusions||[]).some(e=>Math.hypot(x-e.x,z-e.z)<e.radius+padding);
 
-// Spatially grouped batches allow the back slopes to disappear from the
-// view frustum rather than render the whole mountain's forest every frame.
-function batch(scene,name,geometry,material,spots,cell=110){
-  const groups=new Map(),obj=new T.Object3D();
-  for(const s of spots){
-    const key=`${Math.floor(s.p.x/cell)},${Math.floor(s.p.z/cell)}`;
-    if(!groups.has(key))groups.set(key,[]);
-    groups.get(key).push(s);
-  }
-  let first=true;
-  for(const [key,items] of groups){
-    const mesh=new T.InstancedMesh(geometry,material,items.length);
-    items.forEach((s,i)=>{
-      obj.position.copy(s.p);obj.scale.set(s.x,s.y,s.z);
-      if(s.q)obj.quaternion.copy(s.q);else obj.rotation.set(s.pitch||0,s.a||0,s.roll||0,"YXZ");
-      obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);mesh.setColorAt(i,s.color);
-    });
-    mesh.computeBoundingSphere();
-    if(geometry.userData.botanicalSway)mesh.boundingSphere.radius+=.21;
-    mesh.name=first?name:`${name} · ${key}`;first=false;
-    mesh.receiveShadow=false;mesh.castShadow=false;scene.add(mesh);
-  }
+function batch(scene,name,geometry,material,spots){
+  if(!spots.length)return;
+  const obj=new T.Object3D(),mesh=new T.InstancedMesh(geometry,material,spots.length);
+  mesh.name=name;
+  spots.forEach((s,i)=>{
+    obj.position.copy(s.p);obj.scale.set(s.x,s.y,s.z);
+    if(s.q)obj.quaternion.copy(s.q);else obj.rotation.set(s.pitch||0,s.a||0,s.roll||0,"YXZ");
+    obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);mesh.setColorAt(i,s.color);
+  });
+  addForestBatch(scene,mesh,20);
 }
 
 /** Cheap woodland behind the individually modelled roadside trees.

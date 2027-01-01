@@ -1,16 +1,20 @@
 import { Vector4 } from "three";
-import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 
 // Restrained photographic response and small windscreen beads in cockpit rain.
 // Never moves the projection/camera or influences driving.
-export function createLens() {
-  const pass=new ShaderPass({
-    uniforms:{tDiffuse:{value:null},speed:{value:0},wetGlass:{value:0},time:{value:0},wiperPhase:{value:0},mirrorRect:{value:new Vector4()},sideMirrorRectA:{value:new Vector4()},sideMirrorRectB:{value:new Vector4()}},
-    vertexShader:`varying vec2 coord;
-      void main(){coord=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`
-      uniform sampler2D tDiffuse;uniform float speed,wetGlass,time,wiperPhase;uniform vec4 mirrorRect,sideMirrorRectA,sideMirrorRectB;
-      varying vec2 coord;
+// Evaluate directly in OutputPass, before tonemapping. No intermediate
+// fullscreen texture write/read, including while wipers or blur are active.
+export function attachLens(output) {
+  const uniforms={
+    lensEnabled:{value:false},speed:{value:0},wetGlass:{value:0},time:{value:0},
+    wiperPhase:{value:0},mirrorRect:{value:new Vector4()},
+    sideMirrorRectA:{value:new Vector4()},sideMirrorRectB:{value:new Vector4()}
+  };
+  Object.assign(output.uniforms,uniforms);
+  const lens=`
+      uniform bool lensEnabled;
+      uniform float speed,wetGlass,time,wiperPhase;
+      uniform vec4 mirrorRect,sideMirrorRectA,sideMirrorRectB;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       // Per-cell thin film lens: a rounded bead, lower drop bulge,
       // and the small trailing film. Separate stationary and moving layers.
@@ -31,7 +35,8 @@ export function createLens() {
         return arc*smoothstep(.04,.11,r)*(1.-smoothstep(reach-.06,reach,r));
       }
       float inMirror(vec2 uv,vec4 rect){return step(rect.x,uv.x)*step(rect.y,uv.y)*step(uv.x,rect.z)*step(uv.y,rect.w)*step(.001,rect.z-rect.x);}
-      void main(){
+      vec4 lensColor(vec2 coord){
+        if(!lensEnabled)return texture2D(tDiffuse,coord);
         vec2 delta=coord-vec2(.5,.53);float edge=smoothstep(.22,.72,length(delta));vec2 uv=coord;
         float droplets=0.;float glint=0.;vec2 refractOffset=vec2(0.);
         if(wetGlass>.01){vec3 a=bead(uv,vec2(37.,27.),17.,.35);vec3 b=bead(uv,vec2(88.,62.),43.,0.);vec3 fine=bead(uv,vec2(148.,99.),63.,.08);
@@ -73,8 +78,12 @@ export function createLens() {
         float phase=smoothstep(0.,1.,fract(frame));
         float grain=(mix(hash(pixel+floor(frame)),hash(pixel+floor(frame)+1.),phase)-.5)*.0019;
         c+=grain*(1.-smoothstep(.10,.60,luminance));
-        gl_FragColor=vec4(c,1.);
-      }`
-  });
-  return pass;
+        return vec4(c,1.);
+      }`;
+  const sample="gl_FragColor = texture2D( tDiffuse, vUv );";
+  const source=output.material.fragmentShader;
+  if(!source.includes(sample))throw new Error("OutputPass texture sampling changed");
+  output.material.fragmentShader=source.replace("void main() {",lens+"\nvoid main() {")
+    .replace(sample,"gl_FragColor = lensColor(vUv);");
+  return uniforms;
 }

@@ -1,3 +1,5 @@
+import {skipUnlitPixels} from "./localLighting.js";
+import {cullStaticInstances} from "./staticVisibility.js";
 import * as T from "three";
 import {randomStream} from "./random.js";
 
@@ -51,7 +53,7 @@ function fallbackTexture(species,seed){
 const paths={cherry:["cherry-a.webp","cherry-b.webp"],cedar:["cedar.webp","cedar.webp"],pine:["pine.webp","pine.webp"],broadleaf:["broadleaf.webp","broadleaf.webp"],maple:["broadleaf.webp","broadleaf.webp"],fern:["fern.webp","fern.webp"]};
 function textureSettings(tex){
   tex.colorSpace=T.SRGBColorSpace;
-  tex.anisotropy=6;tex.generateMipmaps=true;
+  tex.anisotropy=4;tex.generateMipmaps=true;
   tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;
   return tex;
 }
@@ -75,8 +77,34 @@ function clusterGeometry(variant,close){
   geo.setAttribute("uv",new T.Float32BufferAttribute(uv,2));
   geo.setAttribute("botanicalLayer",new T.Float32BufferAttribute(layers,1));
   geo.setIndex(indices);geo.computeVertexNormals();geo.userData.botanicalSway=true;
+  // Bound the vertex shader's wind in local space, before non-uniform
+  // instance scale and rotation. Max displacement is .042 * (1.28, 0, .58).
+  geo.computeBoundingBox();
+  geo.boundingBox.expandByVector(new T.Vector3(.054,0,.025));
+  geo.computeBoundingSphere();
+  geo.boundingSphere.radius+=.06;
   if(close)geo.userData.primaryIndexCount=48; // first two sheets; 24 indices each
   return geo;
+}
+
+// Each camera selects compact instance lists, including the reflected view.
+// The two primary sheets stay at all distances. The other two already fade
+// out in the shader, so omit only cells entirely beyond the end of the fade.
+export function addForestBatch(scene,mesh,cell=12){
+  const geo=mesh.geometry, split=geo.userData.primaryIndexCount;
+  if(geo.userData.botanicalSway)mesh.renderOrder=2;
+  if(split){
+    const detail=mesh.clone();
+    detail.name=mesh.name+" · secondary";
+    detail.userData.roadReflectionDetail=true;
+    detail.geometry=geo.clone();
+    detail.geometry.setDrawRange(split,geo.index.count-split);
+    geo.setDrawRange(0,split);
+    scene.add(detail);
+    cullStaticInstances(scene,detail,{cell,fade:74,tight:true});
+  }
+  scene.add(mesh);
+  cullStaticInstances(scene,mesh,{cell,tight:true});
 }
 // Keep the woody skeleton stationary while tiny outer leaflets respond to a
 // spatially coherent breeze. Preserve the calibrated V4 surface normals:
@@ -84,7 +112,7 @@ function clusterGeometry(variant,close){
 function botanicalLighting(mat,species){
   const clock={value:0},weather={value:.55},distanceScale={value:1};
   const amplitude={value:species==="fern"?.042:species==="cherry"?.028:species==="cedar"?.014:.023};
-  mat.customProgramCacheKey=()=>"botanical-crown-v61-edge-safe";
+  mat.customProgramCacheKey=()=>"botanical-crown-single-sample";
   mat.onBeforeRender=(_,scene)=>{
     clock.value=(typeof performance!=="undefined"?performance.now():Date.now())*.001;
     const humid=scene.userData.exteriorWet?(scene.userData.weatherBlend??1):0;
@@ -92,6 +120,7 @@ function botanicalLighting(mat,species){
     distanceScale.value=scene.userData.mobileDecorationScale??1;
   };
   mat.onBeforeCompile=shader=>{
+    skipUnlitPixels(shader);
     shader.uniforms.botanicalClock=clock;
     shader.uniforms.botanicalWeather=weather;
     shader.uniforms.botanicalAmplitude=amplitude;
@@ -123,6 +152,9 @@ function botanicalLighting(mat,species){
     shader.fragmentShader=`
       varying float vBotanicalCoverage;
     `+shader.fragmentShader
+      // Both passes use the same untinted sprite and UVs.
+      .replace("#include <map_fragment>","vec4 leafTex=texture2D(map,vMapUv); diffuseColor*=leafTex;")
+      .replace("#include <emissivemap_fragment>","totalEmissiveRadiance*=leafTex.rgb;")
       .replace("#include <alphatest_fragment>",`
         diffuseColor.a*=vBotanicalCoverage;
         #include <alphatest_fragment>
@@ -132,7 +164,7 @@ function botanicalLighting(mat,species){
 export function botanicalCluster(species,variant,close=true){
   const fallback=textureSettings(fallbackTexture(species,791+variant*131+species.length*17));
   const mat=new T.MeshStandardMaterial({map:fallback,alphaTest:species==="cherry"?.42:.34,alphaToCoverage:false,side:T.DoubleSide,
-    roughness:.83,metalness:0,emissiveMap:fallback,emissive:species==="cherry"?0x422b31:0x263823,emissiveIntensity:species==="cherry"?.12:.16});
+    roughness:.83,metalness:0,emissive:species==="cherry"?0x422b31:0x263823,emissiveIntensity:species==="cherry"?.12:.16});
   mat.forceSinglePass=true;
   botanicalLighting(mat,species);
   if(typeof window!=="undefined"){
@@ -148,7 +180,7 @@ export function botanicalCluster(species,variant,close=true){
     atlasRequests.get(name).then(source=>{
       if(disposed)return;
       const tex=source.clone();tex.needsUpdate=true;
-      mat.map=tex;mat.emissiveMap=tex;fallback.dispose();mat.needsUpdate=true;
+      mat.map=tex;fallback.dispose();mat.needsUpdate=true;
     }).catch(()=>{/* Procedural local fallback remains available offline. */});
   }
   return [clusterGeometry(variant,close),mat];

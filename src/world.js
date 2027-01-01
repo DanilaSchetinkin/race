@@ -428,6 +428,7 @@ export function createWorld(scene) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.36;
   ground.receiveShadow = true;
+  ground.renderOrder=10; // Base plane is mostly occluded by the track.
   scene.add(ground);
 
   const columns = addGarageShell(scene, samples,sets);

@@ -1,7 +1,7 @@
 import {bindVehicleDetail} from "./vehicleDetail.js";
 import {mergeStaticRoots} from './staticMergeV7.js';
 import {disposeTrees,boundedPromiseCache} from "./resourcesV7.js";
-import {createCaptureBudget,createShadowBudget} from "./frameBudgetV7.js";
+import {createCaptureBudget,createShadowBudget,driveStepDuration} from "./frameBudgetV7.js";
 import {resolveHandling} from "./realisticHandling.js";
 import {VolumetricLightPass} from "./volumetricLight.js";
 import {createPlanarRoadReflection} from "./planarRoad.js";
@@ -19,7 +19,7 @@ import { createTouchState, portraitFovBonus } from "./mobileTouch.js";
 import { isMobileRenderDevice } from "./mobileRender.js";
 import { updateUrbanAtmosphere } from "./urbanMotion.js";
 import { createChase, columnLimit } from "./chase.js";
-import { createLens } from "./lens.js";
+import { attachLens } from "./lens.js";
 import { nightEnvironment } from "./night.js";
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -138,7 +138,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const performancePanel=createPerformancePanel(renderer);
 const scene = new THREE.Scene();
 scene.userData.hdrAvailable=hdr;
-scene.environment = hdr?nightEnvironment():null;
+if(hdr)scene.userData.makeUrbanEnvironment=nightEnvironment;
 scene.environmentIntensity = .32;
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 2000);
 const planarRoad=createPlanarRoadReflection(renderer,scene,mobileRenderDevice);
@@ -153,12 +153,11 @@ attachComposerDepth(composer);
 composer.addPass(new RenderPass(scene, camera));
 const volume=new VolumetricLightPass(scene,camera,hdr,mobileRenderDevice);
 composer.addPass(volume);
-const contactAO=createContactAO(camera);contactAO.enabled=false;composer.addPass(contactAO);
+const contactAO=createContactAO(camera,volume);contactAO.enabled=false;composer.addPass(contactAO);
 const bloom = new NightBloomPass(hdr,mobileRenderDevice);
 composer.addPass(bloom);
-const lens=createLens();
-composer.addPass(lens);
 const nightGrade=new NightGradeOutputPass();
+const lens=attachLens(nightGrade);
 composer.addPass(nightGrade);
 // The composer renders into a single-sample HDR buffer. Smooth the final
 // display image so thin door seams, rails and light guides survive in motion.
@@ -250,7 +249,7 @@ function showHandling(){
   document.getElementById("transfer-row").hidden=current!=="realistic";
   assistValue.value=assist.value+"%";
   document.getElementById("handling-tip").textContent=!solo?"Для всех участников включён Classic.":
-    current==="realistic"&&transferAssist.checked?"В заносе смени A на D или наоборот. Держи до смены стрелки и угла 20–25°. Короткое нажатие поправит дугу.":
+    current==="realistic"&&transferAssist.checked?"Смени A на D или наоборот. Когда стрелка сменится и угол достигнет 20–25°, отпусти руль. Помощь подхватит растущий занос.":
     current==="realistic"?selected.name+" · Шины "+setup().front.toFixed(1)+" / "+setup().rear.toFixed(1)+" бар · Блокировка "+setup().diff+"% · Выворот "+setup().lock+"°":
     current==="arcade"?"Shift + W — держать занос. Полный газ с вывернутым рулём может развернуть машину.":
     current==="sport"?"Помощь сглаживает занос под газом, пока отпущен ручник.":
@@ -263,11 +262,13 @@ import { carContact } from "./contact.js";
 import { readPad } from "./controls.js";
 import { createChain } from "./scoring.js";
 import { shift, tandemQuality, tandemReason } from "./drivetrain.js";
-import { showSetup, setup, wet, setWeather, onWeather, dashboard } from "./setup.js";
+import { showSetup, setup, wet, setWeather, onWeather, dashboard, setHudText } from "./setup.js";
 import { createRain } from "./rain.js";
 
 import { createPaddock } from "./paddock.js";
 import { applyMapLook, applyRendererQuality, getQuality, rainEnabled, updateNightShadows, getRenderPixelRatio, applyRenderScale, setRenderHDRSupported, updateAutoQuality, qualityLabel, updateLocalLights, applySceneQuality } from "./renderSettings.js";
+import { autoStatus, changeAutoGoal, prepareAutoGarage } from "./renderSettings.js";
+import { fpsGoals } from "./adaptiveV7.js";
 import {createOverrun, createExhaust} from "./exhaust.js";
 let overrun = createOverrun();
 const audio = createAudio();
@@ -288,8 +289,15 @@ let selectedMode = practiceLink ? hairpins : MODES[1];
 let partyMode = "solo";
 // Fetch the cockpit during construction of the initial track.
 if(!practiceLink || !["moon","night"].includes(params.get("body")))preloadCockpit();
-let world = selectedMap.create(scene);
-if(world.kind!=="wangan")scene.userData.v7Merged=mergeStaticRoots(scene);
+function createMap(map){
+  const next=map.create(scene);
+  // The garage shell is compact and repeats the same few materials.
+  // Keep the mountain split by distance, and the animated city separate.
+  scene.userData.v7Merged=next.kind==="parking" ? mergeStaticRoots(scene,Infinity,{minCount:2})
+    : next.kind==="touge" ? mergeStaticRoots(scene) : null;
+  return next;
+}
+let world = createMap(selectedMap);
 let course, lapEvent;
 rebuildLapEvent();
 let applyingSession = false;
@@ -536,8 +544,8 @@ function setMap(map) {
   selectedMap = map;
   planarRoad.invalidate();
   clearWorldScene();
-  world = selectedMap.create(scene);
-  scene.userData.v7Merged=world.kind==="wangan"?null:mergeStaticRoots(scene);
+  world = createMap(selectedMap);
+  prepareAutoGarage(renderer,composer,bloom,scene,selectedMap.id);
   applyMapLook(scene, renderer, bloom, selectedMap.id);
   nightGrade.setMap(selectedMap.id);
   scene.userData.wanganWetness=undefined;
@@ -574,6 +582,7 @@ async function warmGarage(){
   scene.traverseVisible(node=>{
     if(node.material)visible.children.push(node); // Read-only view, no reparenting.
   });
+  fx.prepareDrive(renderer,visible.children);
   const previous=renderer.getRenderTarget();
   let ready;
   try{
@@ -618,6 +627,11 @@ async function setCar(car) {
       if(nextMesh.wheels?.length!==4){disposeTrees([nextMesh.group],[scene,...cachedLocalRoots]);throw new Error("не найдены четыре колеса");}
       let warning="";
       try{await installInterior(nextMesh,car);}catch(error){warning="Салон недоступен. Можно ехать с внешней камерой.";console.warn(warning,error);}
+      // Write the nearby car's opaque depth before shading the track behind it.
+      nextMesh.group.traverse(o=>{
+        if(o.isMesh && o.renderOrder===0 && o.material?.depthWrite && !o.material.transparent)
+          o.renderOrder=-2;
+      });
       cachedLocalRoots.add(nextMesh.group);
       return {mesh:nextMesh,warning,applyStyle:bindStyle(nextMesh.group,car,nextMesh)};
     });
@@ -673,6 +687,7 @@ function showGarage() {
   garageTools.leave();
   feedback.clear();
   playing = false;
+  prepareAutoGarage(renderer,composer,bloom,scene);
   cameraMode = 0;
   mesh.setInterior?.(false);
   hud.classList.remove("driver");
@@ -821,7 +836,7 @@ function showFinish(eventState) {
   document.getElementById("watch").hidden = !!net?.active;
   againBtn.hidden = !!net?.active;
   if (net?.active) net.setProfile({ score, playing: false });
-  finishScoreEl.textContent = Math.floor(score).toLocaleString("ru-RU");
+  finishScoreEl.textContent = scoreFormat.format(Math.floor(score));
   const values = totals.display(score);
   ["angle-total","transition-total","clip-total"].forEach((id,i)=>{
     document.getElementById(id).textContent = values[i].toLocaleString("ru-RU");
@@ -933,33 +948,35 @@ function updateScore(dt, crashed, clip) {
   hudFrame={result,bonus,reason};
   return result.drifting;
 }
+const driftMeter=document.getElementById("drift-meter");
+const scoreFormat=new Intl.NumberFormat("ru-RU");
 function flushScoreHud(){
   if(!hudFrame)return;
   const {result,bonus,reason}=hudFrame;hudFrame=null;
   dashboard(state,bonus,reason);
   holdEl.style.transform = `scaleX(${result.hold / .8})`;
-  meterFill.closest("#drift-meter").dataset.zone = result.zone;
-  scoreEl.textContent = Math.floor(score).toLocaleString("ru-RU");
-  comboEl.textContent = `Комбо x${result.combo}`;
-  speedEl.textContent = String(Math.round(Math.abs(state.speed) * 3.6));
+  if(driftMeter.dataset.zone!==result.zone)driftMeter.dataset.zone=result.zone;
+  setHudText(scoreEl, scoreFormat.format(Math.floor(score)));
+  setHudText(comboEl, `Комбо x${result.combo}`);
+  setHudText(speedEl, String(Math.round(Math.abs(state.speed) * 3.6)));
   const deg=Math.round(Math.abs(state.slip)*180/Math.PI);
   const side=activeTransfer && !state.reverse && deg>=4 && deg<90 ? (state.slip>0?"←":"→") : "";
-  angleEl.textContent=`${side}${deg}°`;
+  setHudText(angleEl, `${side}${deg}°`);
   meterFill.style.width=`${Math.min(100,(deg/70)*100)}%`;
 }
 
 function updateEventHud(eventState) {
   if(coach){
     const [label,value,detail]=coach.view();
-    eventLabel.textContent=label;
-    eventProgressEl.textContent=value;
-    eventLapEl.textContent=detail;
-    eventClipsEl.textContent="Круг "+eventState.lap+" · "+Math.round(eventState.progress*100)+"%";
+    setHudText(eventLabel,label);
+    setHudText(eventProgressEl, value);
+    setHudText(eventLapEl, detail);
+    setHudText(eventClipsEl, "Круг "+eventState.lap+" · "+Math.round(eventState.progress*100)+"%");
     return;
   }
-  eventProgressEl.textContent = `${Math.round(eventState.progress * 100)}%`;
-  eventLapEl.textContent = course.sector ? "T · заново" : `Круг ${eventState.lap}`;
-  eventClipsEl.textContent = `Клипы ${eventState.clips}`;
+  setHudText(eventProgressEl, `${Math.round(eventState.progress * 100)}%`);
+  setHudText(eventLapEl, course.sector ? "T · заново" : `Круг ${eventState.lap}`);
+  setHudText(eventClipsEl, `Клипы ${eventState.clips}`);
 }
 
 // Reflective Wangan is asphalt after rain, not a driving-physics weather
@@ -998,21 +1015,20 @@ function tick(now) {
   lastTime = now;
   updateUrbanAtmosphere(scene,dt);
   updateVisualRoad(dt);
-  if(playing&&!finished&&!garageTools.active)updateAutoQuality(dt*1000,renderer,composer,bloom,scene);
+  if(playing&&!pausedV7&&!finished&&!garageTools.active&&!document.hidden)updateAutoQuality(dt*1000,renderer,composer,bloom,scene);
   const q=getQuality(),qualityName=q.name;
   if(playing||garageTools.active)updateLocalLights(scene,camera,now);
   const qualityStatus=document.getElementById("quality-status");if(qualityStatus&&qualityStatus.textContent!==qualityLabel())qualityStatus.textContent=qualityLabel();
   const endPerf=()=>performancePanel.enabled&&performancePanel.end({map:world.kind,quality:qualityName,car:selected.id,camera:cameraMode,wet:raining(),playing,mode:garageTools.active?"photo/replay":finished?"finished":"normal"});
   volume.enabled=q.name!=="low";
-  lens.enabled=q.lens;
+  lens.lensEnabled.value=q.lens;
   contactAO.enabled=q.contactAO;
   contactAO.setQuality(q.contactTier);
   smaa.enabled=q.aa==="smaa";
   fxaa.enabled=q.aa==="fxaa";
-  lens.uniforms.speed.value=0;
-  lens.uniforms.wetGlass.value=playing && cameraMode===DRIVER && !keys.has("KeyB") && raining() ? 1 : 0;
-  lens.uniforms.time.value+=dt;
-  lens.uniforms.wiperPhase.value=mesh?.wiperPhase?.()||0;
+  lens.speed.value=0;
+  lens.wetGlass.value=playing && cameraMode===DRIVER && !keys.has("KeyB") && raining() ? 1 : 0;
+  lens.time.value+=dt;
   if (garageTools.active) {
     mesh.detail?.restore();
     for(const remote of remotes.list())remote.mesh.detail?.restore();
@@ -1052,8 +1068,9 @@ function tick(now) {
     input.wet = raining();
     const impact = net?.active ? bumpRemotes(now) : 0;
     // Keep clips, score and finish detection in sync on slow displays.
-    const ticks = Math.max(1, Math.ceil(dt * 30));
-    const h = dt / ticks;
+    const driveDt=driveStepDuration(dt,!!net?.active);
+    const ticks = Math.max(1, Math.ceil(driveDt * 30));
+    const h = driveDt / ticks;
     let lastEventHud=null;
     for (let i = 0; i < ticks && !finished; i++) {
       const result = stepVehicle(state, input, h, world);
@@ -1064,7 +1081,7 @@ function tick(now) {
         eventState.lapJustCompleted = false;
       }
       const drifting = updateScore(h, result.crashed, eventState.lastClip);
-      garageTools.update(state, h, score, eventState, remotes.list(), isDuel());
+      garageTools.update(state, dt/ticks, score, eventState, remotes.list(), isDuel());
       if (eventState.lapJustCompleted) totals.newLap();
       coach?.step(state,h,result.crashed);
       lastEventHud=eventState;
@@ -1078,8 +1095,8 @@ function tick(now) {
     if (flame && !mesh.exhaust) mesh.exhaust = createExhaust(mesh, state.spec.id);
     mesh.exhaust?.(flame, dt);
     state.wet = input.wet;
-    syncVehicleMesh(mesh, state, dt);
-    updateCamera(dt);
+    syncVehicleMesh(mesh, state, driveDt);
+    updateCamera(driveDt);
     if (net?.active) {
       net.sendPose({
         x: state.x,
@@ -1145,15 +1162,15 @@ function tick(now) {
   }
 
   fx.update(dt);
-  if(playing && cameraMode !== DRIVER) lens.uniforms.speed.value=THREE.MathUtils.smoothstep(state.speed, 18, 53);
-  lens.uniforms.wiperPhase.value=mesh?.wiperPhase?.()||0;
+  if(playing && cameraMode !== DRIVER) lens.speed.value=THREE.MathUtils.smoothstep(state.speed, 18, 53);
+  lens.wiperPhase.value=mesh?.wiperPhase?.()||0;
   updateRain(raining(), camera, dt, state.speed || 0, rainVisible(), world);
   mirror(playing && cameraMode === DRIVER && !keys.has("KeyB") ? mesh.chassis : null, now, getQuality().name, mesh.eye,urgent=>{if(urgent)captureBudget.reset();return captureBudget.claim("rear");});
   sideMirrors(playing && cameraMode === DRIVER && !keys.has("KeyB") ? mesh.chassis : null, camera, now, getQuality().name,()=>captureBudget.claim("side"));
   const sideBounds=sideMirrors.screenBounds();
-  lens.uniforms.sideMirrorRectA.value.copy(sideBounds[0]);
-  lens.uniforms.sideMirrorRectB.value.copy(sideBounds[1]);
-  lens.uniforms.mirrorRect.value.copy(mirror.screenBounds(camera));
+  lens.sideMirrorRectA.value.copy(sideBounds[0]);
+  lens.sideMirrorRectB.value.copy(sideBounds[1]);
+  lens.mirrorRect.value.copy(mirror.screenBounds(camera));
   updateNightShadows(scene,camera,playing?state:null,qualityName);
   renderer.shadowMap.needsUpdate=q.shadows&&shadowBudget.claim(now,qualityName,world,playing?state:camera.position,state.yaw);
   renderRoadReflection(now,qualityName,dt);
@@ -1461,12 +1478,45 @@ liftButton.type="button";
 liftButton.className="ghost-btn";
 liftButton.onclick=()=>{closePauseV7();toggleLift();};
 document.getElementById("pause-camera").after(liftButton);
+const goalField=document.createElement("select"),goalLabel=document.createElement("label");
+goalField.id="auto-fps";
+for(const fps of fpsGoals)goalField.add(new Option(String(fps)+" FPS",String(fps)));
+goalLabel.append("Цель автонастройки",goalField);
+const gpuLine=document.createElement("p"),autoLine=document.createElement("p");
+gpuLine.id="gpu-info";autoLine.id="auto-info";
+gpuLine.style.overflowWrap="anywhere";
+document.getElementById("pause-quality").closest("label").after(goalLabel,autoLine,gpuLine);
+function refreshGraphicsInfo(){
+  const {enabled,goal,measurement,pendingHigh}=autoStatus();
+  goalLabel.style.display=enabled?"flex":"none";
+  goalField.value=String(goal);
+  document.querySelector('#quality option[value="auto"]').textContent="Авто · цель "+goal+" FPS";
+  autoLine.textContent=qualityLabel()+" · "+canvas.width+" × "+canvas.height;
+  if(enabled){
+    autoLine.textContent+=measurement?" · "+Math.round(measurement.fps)+" FPS за последние 2,6 с":" · замер во время езды";
+    if(pendingHigh)autoLine.textContent+=". Высокое качество включится в гараже.";
+  }
+}
+goalField.onchange=()=>{changeAutoGoal(Number(goalField.value));refreshGraphicsInfo();};
+function describeGpu(){
+  try{
+    const gl=renderer.getContext(),ext=gl.getExtension("WEBGL_debug_renderer_info");
+    const raw=ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+    if(raw){
+      const name=raw.replace(/^ANGLE \([^,]+, /,"").replace(/\s*(?:\(0x[\dA-F]+\) )?(?:Direct3D|D3D|OpenGL|Vulkan).*/i,"");
+      return "GPU · "+(name||raw);
+    }
+  }catch{}
+  return "GPU · браузер не сообщил модель";
+}
 function openPauseV7(){
   if(!playing||finished||garageTools.active||pausedV7)return;
   liftButton.textContent=mesh.lifted?"Вернуть посадку":"Поднять кузов";
   pausedV7=true;keys.clear();touchInput.clear();syncTouchPad();
   document.getElementById("pause-menu").classList.remove("hidden");
   document.getElementById("pause-quality").value=document.getElementById("quality").value;
+  gpuLine.textContent=describeGpu();
+  refreshGraphicsInfo();
   document.getElementById("pause-restart").disabled=!!net?.active;
   document.getElementById("pause-note").textContent=net?.active?"Сетевой заезд продолжается.":"Текущий заезд сохранён.";
   if(!net?.active)audio.stop();
@@ -1481,11 +1531,13 @@ document.getElementById("pause-resume").onclick=()=>closePauseV7();
 document.getElementById("pause-restart").onclick=()=>{closePauseV7(false);startDrive();};
 document.getElementById("pause-garage").onclick=()=>showGarage();
 document.getElementById("pause-camera").onclick=()=>{changeCamera();closePauseV7();};
-document.getElementById("pause-quality").onchange=event=>{pauseDirtyV7=true;const el=document.getElementById("quality");el.value=event.target.value;el.dispatchEvent(new Event("change",{bubbles:true}));};
+document.getElementById("pause-quality").onchange=event=>{pauseDirtyV7=true;const el=document.getElementById("quality");el.value=event.target.value;el.dispatchEvent(new Event("change",{bubbles:true}));refreshGraphicsInfo();};
 
+prepareAutoGarage(renderer,composer,bloom,scene,selectedMap.id);
 applyMapLook(scene, renderer, bloom, selectedMap.id);
 nightGrade.setMap(selectedMap.id);
 applyRendererQuality(renderer, composer, bloom);
+refreshGraphicsInfo();
 renderGarage();
 frameGarage();
 setCar(selected);

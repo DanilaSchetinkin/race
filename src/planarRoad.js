@@ -114,6 +114,7 @@ export function createPlanarRoadReflection(renderer,scene,mobile=isMobileRenderD
   let target=null,road=null,last=-Infinity,lastPlane=null,lastEye=new T.Vector3(),lastDirection=new T.Vector3(),lastWorld=null,lastQuality='',captures=0,w=0,h=0,lastCaptureTime=-Infinity,retryAfter=-Infinity,warned=false;
   let active=0,wetness=0,phase=0,hiddenCount=0;
   const uniform=roadPlanarUniforms,dir=new T.Vector3();
+  const origin=new T.Vector3();
   function invalidate(){last=-Infinity;lastPlane=null;scene.userData.planarStrength=0;uniform.roadPlanarStrength.value=0;active=0;}
   function configure(b){
     if(!target){target=new T.WebGLRenderTarget(b.width,b.height,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true,stencilBuffer:false});
@@ -144,8 +145,17 @@ export function createPlanarRoadReflection(renderer,scene,mobile=isMobileRenderD
     // At a crest, an invalid capture may fade out, but it does not bypass
     // the capture rate cap. On resize/map switch, one fresh frame is allowed.
     if(now<retryAfter||(!lastPlane&&now-lastCaptureTime<b.interval)){invalidate();return 0;}
-    if((elapsed>=b.interval||!lastPlane)&&permit()){
+    // A parked solo car can reuse its projection while the camera is still.
+    // Keep refreshing moving scenery, and resume the original cadence as
+    // soon as either the camera or another vehicle can change the view.
+    const still=quality==="medium" && moved<.025 && dot>.999995 &&
+      !scene.children.some(o=>o.userData.remote && o.visible);
+    const interval=still ? Math.max(250,b.interval) : b.interval;
+    if((elapsed>=interval||!lastPlane)&&permit()){
       if(!reflectedCamera(camera,virtual,plane,b.far,matrix)){invalidate();return 0;}
+      origin.set(state.x,state.y||0,state.z);
+      plane.projectPoint(origin,origin);
+      virtual.userData.limitRoadDetails=quality!=="high";
       virtual.layers.mask=camera.layers.mask;
       const hidden=[];
       function hide(o){if(o.visible){o.visible=false;hidden.push(o);}}
@@ -154,6 +164,9 @@ export function createPlanarRoadReflection(renderer,scene,mobile=isMobileRenderD
       // previous camera's glass inserts back into the capture. Retain the
       // entire car, façades, rail structures, trees and real lighting.
       for(const o of scene.children){
+        // Skip fine overlays before the scene builds and uploads instance
+        // lists. The main view, full-quality capture and shadow pass keep them.
+        if(virtual.userData.limitRoadDetails && o.userData.roadReflectionDetail)hide(o);
         if(/World rain streaks|Rain impacts on road|^Tire smoke|^Rain spray/i.test(o.name))hide(o);
         if(o.userData.remote&&o.visible===false)continue;
       }
@@ -168,9 +181,7 @@ export function createPlanarRoadReflection(renderer,scene,mobile=isMobileRenderD
         last=now;lastCaptureTime=now;lastPlane=plane.clone();lastEye.copy(eye);lastDirection.copy(dir);captures++;
         uniform.roadPlanarVP.value.copy(matrix);
         uniform.roadPlanarPlane.value.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
-        uniform.roadPlanarOrigin.value.copy(plane.coplanarPoint(new T.Vector3()));
-        // CoplanarPoint is closest to origin, not to the driven car.
-        plane.projectPoint(new T.Vector3(state.x,state.y||0,state.z),uniform.roadPlanarOrigin.value);
+        uniform.roadPlanarOrigin.value.copy(origin);
         uniform.roadPlanarRadius.value=b.radius;uniform.roadPlanarBlur.value=b.blur;
       }catch(error){
         invalidate();lastCaptureTime=now;retryAfter=now+1800;

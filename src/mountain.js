@@ -1,3 +1,5 @@
+import {skipUnlitPixels} from "./localLighting.js";
+import {cullStaticInstances,tightenStaticBounds} from "./staticVisibility.js";
 import {injectPlanarRoad,syncPlanarRoad} from './planarRoad.js';
 import {makeWearUniform, roadWearGLSL, asphaltWearGLSL} from './pbrWearV62.js';
 import { applyTougePbr } from "./tougeTextures.js";
@@ -5,6 +7,12 @@ import * as THREE from "three";
 import { randomStream } from "./random.js";
 
 export { plantTrees } from "./landscape.js";
+
+// Even the small batches stretch around the pass. Select visible sections
+// per camera instead of submitting every grate, reflector and drain.
+function cullRoadDetails(scene,...meshes){
+  for(const mesh of meshes)cullStaticInstances(scene,mesh,{cell:16,minTriangles:0});
+}
 
 function stoneBlocks() {
   const c=document.createElement("canvas");
@@ -106,6 +114,7 @@ function addMasonryFacing(scene,samples,half,centre){
     if(!b.pos.length)continue;
     const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(b.pos,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(b.uv,2));g.setAttribute("color",new THREE.Float32BufferAttribute(b.col,3));g.setIndex(b.idx);g.computeVertexNormals();
     const facing=new THREE.Mesh(g,mat);facing.name=`Hand-cut masonry ${key}`;facing.receiveShadow=true;facing.castShadow=true;scene.add(facing);
+    tightenStaticBounds(facing);
   }
 }
 
@@ -225,6 +234,7 @@ export function addRetainingWalls(scene,samples,half,centre) {
     const opening=new THREE.InstancedMesh(new THREE.CircleGeometry(.046,12),new THREE.MeshBasicMaterial({color:0x171b18}),drains.length);
     const dummy=new THREE.Object3D();drains.forEach(({p,dir},i)=>{dummy.position.copy(p);dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);dummy.updateMatrix();outlet.setMatrixAt(i,dummy.matrix);dummy.position.addScaledVector(dir,.052);dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),dir);dummy.updateMatrix();opening.setMatrixAt(i,dummy.matrix);});
     outlet.name="Rainwater wall weep pipes";opening.name="Recessed drains";scene.add(outlet,opening);
+    cullRoadDetails(scene,outlet,opening);
   }
   // Ivy tends to spill over a cap in scattered short patches; leaf geometry
   // is attached against the sloping wall, never across the driving area.
@@ -240,6 +250,7 @@ export function addRetainingWalls(scene,samples,half,centre) {
       }
     }
     leaves.count=count;leaves.name="Localized ivy at wet caps";leaves.receiveShadow=true;scene.add(leaves);
+    cullRoadDetails(scene,leaves);
   }
 }
 
@@ -294,9 +305,10 @@ export function dressRoad(road, width) {
       }
       for(const [i,name] of ["map","normalMap","roughnessMap"].entries()){
         const tex=results[i].value;
+        if(i===2)tex.format=THREE.RGFormat;
         tex.colorSpace=i===0 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-        tex.anisotropy=8;
+        tex.anisotropy=i===2?4:8;
         tex.repeat.setScalar(width/2.8);
         m[name]?.dispose();
         m[name]=tex;
@@ -312,6 +324,7 @@ export function dressRoad(road, width) {
   const wear62=makeWearUniform(m,"road-wear.png");
   m.customProgramCacheKey=()=>"touge-water-planar-v63";
   m.onBeforeCompile=shader=>{
+    skipUnlitPixels(shader);
     shader.uniforms.street={value:lamps};
     shader.uniforms.streetCount=lampCount;
     shader.uniforms.water=wet;
@@ -438,17 +451,17 @@ export function dressRoad(road, width) {
           // while aggregate roughness breaks up their edges.
           vec3 ray=reflect(-normalize(vViewPosition),normalize(mix(normal,nonPerturbedNormal,.76)));
           vec3 upward=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));
+          float fresnel=.14+.74*pow(1.-clamp(dot(nonPerturbedNormal,normalize(vViewPosition)),0.,1.),4.);
+          float breakUp=.30+.70*mix(grit,grain,.45);
           for(int i=0;i<6;i++){
             if(i>=streetCount) break;
-            vec3 delta=(viewMatrix*vec4(street[i],1.)).xyz+vViewPosition;
+            vec3 delta=street[i]+vViewPosition;
             vec3 direction=normalize(delta);
             vec3 error=direction-ray;
             float vertical=dot(error,upward);
             float across=max(dot(error,error)-vertical*vertical,0.);
             float lobe=across*mix(240.,380.,pooling)+vertical*vertical*mix(6.,12.,pooling);
             float fade=smoothstep(8.,18.,length(delta))*(1.-smoothstep(30.,65.,length(delta)))/(1.+.0018*dot(delta,delta));
-            float fresnel=.14+.74*pow(1.-clamp(dot(nonPerturbedNormal,normalize(vViewPosition)),0.,1.),4.);
-            float breakUp=.30+.70*mix(grit,grain,.45);
             outgoingLight+=vec3(1.,.61,.32)*exp(-lobe)*fade*fresnel*breakUp*(.34+.42*pooling)*water*(1.-.45*roadPlanarStrength);
           }
         }
@@ -467,7 +480,8 @@ export function dressRoad(road, width) {
     cam.getWorldPosition(cameraWorld);
     sites.sort((a,b)=>a.distanceToSquared(cameraWorld)-b.distanceToSquared(cameraWorld));
     lampCount.value=Math.min(lamps.length,sites.length);
-    for(let i=0;i<lampCount.value;i++) lamps[i].copy(sites[i]);
+    // Transform each lamp once per camera instead of once per road pixel.
+    for(let i=0;i<lampCount.value;i++) lamps[i].copy(sites[i]).applyMatrix4(cam.matrixWorldInverse);
     wet.value=scene.userData.weatherBlend??(m.userData.wet?1:0);syncPlanarRoad(scene,cam);
   };
 }
@@ -518,6 +532,8 @@ export function addRoadDrainage(scene,samples,half) {
   cover.receiveShadow=slot.receiveShadow=bars.receiveShadow=true;
   cover.name="touge-drainage-channel";slot.name="touge-drainage-frame";bars.name="touge-drainage-grating";
   seams.name="Drain cover mortar seams";seams.receiveShadow=true;scene.add(cover,slot,bars,seams);
+  for(const detail of [slot,bars,seams])detail.userData.roadReflectionDetail=true;
+  cullRoadDetails(scene,cover,slot,bars,seams);
 }
 
 export function addCurveBoards(scene,samples,half) {
@@ -628,6 +644,7 @@ export function addRoadSurfaceMarkings(scene,samples,half){
     }
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));g.setIndex(idx);g.computeVertexNormals();
     const mark=new THREE.Mesh(g,mats[kind]);mark.name=`Worn pavement marking ${kind} ${index}`;mark.receiveShadow=true;
+    mark.userData.roadReflectionDetail=true;
     let road=null;mark.onBeforeRender=(_,world)=>{road??=world.getObjectByName('touge-asphalt');mats[kind].roughness=road?.material?.userData?.wet ? .31 : .71;};scene.add(mark);
   }
   const dummy=new THREE.Object3D(),base=new THREE.InstancedMesh(new THREE.BoxGeometry(.115,.018,.105),new THREE.MeshStandardMaterial({color:0x9b9b8e,metalness:.45,roughness:.65}),n*2);
@@ -641,4 +658,5 @@ export function addRoadSurfaceMarkings(scene,samples,half){
     }
   }
   base.count=lenses.count=count;base.name='Low-profile centerline cat-eye housings';lenses.name='Centerline retroreflective cat-eye lenses';base.receiveShadow=true;scene.add(base,lenses);
+  cullRoadDetails(scene,base,lenses);
 }

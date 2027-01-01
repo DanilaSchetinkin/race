@@ -101,10 +101,14 @@ export const wet = () => rain.value === "wet";
 export function setWeather(enabled) { rain.value = enabled ? "wet" : "dry"; }
 export function onWeather(fn) { rain.onchange = () => fn(wet()); }
 
+export function setHudText(el,value){
+  const next=String(value);
+  if(el.textContent!==next)el.textContent=next;
+}
 const bar = document.querySelector("#tach i");
 export function dashboard(s, bonus, reason = "") {
-  byId("gear").textContent = s.reverse ? "R" : (setup().manual ? "M" : "A") + s.gear;
-  byId("rpm").textContent = Math.round(s.rpm / 50) * 50;
+  setHudText(byId("gear"), s.reverse ? "R" : (setup().manual ? "M" : "A") + s.gear);
+  setHudText(byId("rpm"), Math.round(s.rpm / 50) * 50);
   bar.style.transform = "scaleX(" + s.rpm / s.spec.drive.redline + ")";
   bar.style.background = s.rpm > s.spec.drive.redline * 0.89 ? "var(--accent)" : "var(--cyan)";
   byId("revs").classList.toggle("cut", s.limiter);
@@ -112,9 +116,9 @@ export function dashboard(s, bonus, reason = "") {
   byId("gear").classList.toggle("shifting", s.shiftTime > 0);
   const drive = s.spec.drive;
   const status = s.reverse ? "Задний ход" : s.reverseDelay > 0 ? "Включение R…" : s.burnout ? "Бернаут" : s.blip ? "Перегазовка" : s.kickTime > 0 ? "Сцепление" : s.rearLocked ? "Ручник" : s.limiter ? "Отсечка" : "";
-  byId("drive-status").textContent = status || (drive.turbo ? "Наддув " + Math.round(100 * s.boost) + "%" :
+  setHudText(byId("drive-status"), status || (drive.turbo ? "Наддув " + Math.round(100 * s.boost) + "%" :
     drive.layout === "AWD" ? "Перед " + Math.round(100 * s.frontShare) + "%" :
-    "Газ " + Math.round(100 * s.throttle) + "%");
+    "Газ " + Math.round(100 * s.throttle) + "%"));
   byId("tandem").hidden = !bonus && !reason;
-  byId("tandem").textContent = bonus ? "Тандем +" + Math.round(100 * bonus) + "%" : reason;
+  setHudText(byId("tandem"), bonus ? "Тандем +" + Math.round(100 * bonus) + "%" : reason);
 }

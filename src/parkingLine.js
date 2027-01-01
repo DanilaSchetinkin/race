@@ -1,3 +1,4 @@
+import {cullStaticInstances} from "./staticVisibility.js";
 import * as THREE from "three";
 
 // Paint only. The driver can run wide on the concrete and recover.
@@ -46,7 +47,9 @@ export function markCircuit(scene, samples) {
       mesh.setColorAt(i,new THREE.Color(color));
     });
     scene.add(mesh);
+    cullStaticInstances(scene,mesh);
   }
+  const support=new THREE.MeshStandardMaterial({color:0x434e58});
   for(const [x,y,z,heading,text,color] of [
     [-30,0,-34,Math.PI/2,"1F   出口   EXIT  →","#80b9c3"],
     [32,6,34,-Math.PI/2,"2F   屋上へ   ROOF  ↑","#c7aa72"],
@@ -67,14 +70,14 @@ export function markCircuit(scene, samples) {
     sign.rotation.y=heading+Math.PI;
     scene.add(sign);
     for(const side of [-1,1]){
-      const post=new THREE.Mesh(block,new THREE.MeshStandardMaterial({color:0x434e58}));
+      const post=new THREE.Mesh(block,support);
       const roof=y===12;
       post.position.set(x+Math.cos(heading)*side*(roof?8.5:3.25),y+(roof?2.45:5.25),z-Math.sin(heading)*side*(roof?8.5:3.25));
       post.scale.set(.12,roof?4.9:1.5,.12);
       scene.add(post);
     }
     if(y===12){
-      const beam=new THREE.Mesh(block,new THREE.MeshStandardMaterial({color:0x434e58}));
+      const beam=new THREE.Mesh(block,support);
       beam.position.set(x,y+4.95,z);
       beam.scale.set(17.2,.18,.18);beam.rotation.y=heading;
       scene.add(beam);

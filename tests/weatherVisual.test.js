@@ -1,3 +1,5 @@
+import {VolumetricLightPass} from "../src/volumetricLight.js";
+import {skipUnlitPixels} from "../src/localLighting.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
@@ -90,4 +92,57 @@ test('screen contacts and wet reflections use bounded medium-tier work and eased
   ao.setRoad(world,{x:0,y:0,z:30},true,.37);assert.equal(ao.uniforms.reflectionWet.value,.37);
   ao.setRoad(world,{x:0,y:0,z:30},false,.15);assert.equal(ao.uniforms.reflectionWet.value,.15);
   ao.setQuality('high');assert.equal(ao.uniforms.aoTaps.value,8);assert.equal(ao.uniforms.reflectionSteps.value,16);
+});
+
+test('combine volume and contacts only when the road does not sample the lit colour buffer',()=>{
+  const {scene,camera,world}=caseWorld();
+  const volume=new VolumetricLightPass(scene,camera,true,false);
+  const contact=createContactAO(camera,volume);
+  const read=new T.WebGLRenderTarget(1280,720),write=new T.WebGLRenderTarget(1280,720);
+  read.depthTexture=new T.DepthTexture(1280,720);
+  const draws=[];
+  const renderer={autoClear:true,setRenderTarget(target){this.target=target;},
+    render(mesh){draws.push({target:this.target,material:mesh.material});}};
+  function frame(){
+    draws.length=0;
+    if(volume.enabled)volume.render(renderer,write,read);
+    if(contact.enabled)contact.render(renderer,write,read);
+    assert.equal(renderer.autoClear,true);
+  }
+  volume.setSize(1280,720);volume.setContext('touge',1,1,'medium');
+  contact.setSize(1280,720);contact.setQuality('medium');
+  contact.setRoad(world,{x:0,y:0,z:30},true,1,1);
+  frame();
+  assert.deepEqual(draws.map(d=>d.target),[volume.volume,write]);
+  const fused=draws[1].material;
+  assert.equal(fused.defines.RESOLVE_VOLUME,1);
+  assert.equal(fused.uniforms.tDepth.value,read.depthTexture);
+  assert.equal(fused.uniforms.tDiffuse.value,read.texture);
+  assert.equal(fused.uniforms.volumeTex.value,volume.volume.texture);
+  assert.ok(fused.fragmentShader.includes('vec4 resolveVolume(float depth)'));
+  assert.ok(volume.scatter.fragmentShader.includes('void main()'));
+  assert.equal(volume.stats().passes,1);
+  contact.setRoad(world,{x:0,y:0,z:30},true,1,.4);
+  frame();
+  assert.deepEqual(draws.map(d=>d.target),[volume.volume,volume.resolved,read,write]);
+  assert.equal(draws[3].material,contact.material);
+  assert.equal(volume.stats().passes,3);
+  contact.setRoad(world,{x:0,y:0,z:30},false,0,0);
+  contact.enabled=false;frame();
+  assert.deepEqual(draws.map(d=>d.target),[volume.volume,volume.resolved,read]);
+  contact.enabled=true;frame();assert.equal(draws[1].material,fused);
+  volume.enabled=false;frame();
+  assert.equal(draws.length,1);assert.equal(draws[0].material,contact.material);
+  volume.enabled=true;read.depthTexture=null;frame();
+  assert.equal(draws.length,1);assert.ok(draws[0].material.uniforms.tDepth.value.isDataTexture);
+  contact.dispose();volume.dispose();read.dispose();write.dispose();
+});
+
+test('standard surface lighting skips only lights rejected by Three and preserves shadow sampling',()=>{
+  const shader={fragmentShader:T.ShaderLib.standard.fragmentShader};
+  skipUnlitPixels(shader);
+  assert.ok(shader.fragmentShader.includes('if ( directLight.visible ) RE_Direct('));
+  assert.ok(shader.fragmentShader.includes('getSpotLightInfo('));
+  assert.ok(shader.fragmentShader.includes('getPointShadow('));
+  assert.ok(shader.fragmentShader.includes('#include <lights_fragment_end>'));
 });

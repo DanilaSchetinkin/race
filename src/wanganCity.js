@@ -1,3 +1,4 @@
+import {registerBuildings} from "./districtOcclusion.js";
 import {nightSignTextures,nightSignMaterial} from './nightSigns.js';
 import {lampHalo} from './nightBloom.js';
 import * as T from "three";
@@ -180,12 +181,14 @@ function districtSigns(scene,shops,samples) {
   ];
   const lanterns=[],trim=[],tubes=[],verticals=[];
   const candidates=[];
+  const horizontalSigns=[],verticalSigns=[];
   for(const [idx,s] of shops.entries()){
+    const style=idx%styles.length;
     if(idx>31)break;
-    const [ja,en,bg,ink,color]=styles[idx%styles.length],nx=Math.sin(s.yaw),nz=Math.cos(s.yaw),tx=Math.cos(s.yaw),tz=-Math.sin(s.yaw);
+    const [ja,en,bg,ink,color]=styles[style],nx=Math.sin(s.yaw),nz=Math.cos(s.yaw),tx=Math.cos(s.yaw),tz=-Math.sin(s.yaw);
     const neon=idx%3!==2,accent='#'+new T.Color(color).getHexString();
-    const tex=nightSignTextures({title:ja,sub:en,bg,ink,accent,width:512,height:180,align:'left',neon});
-    const sign=new T.Mesh(new T.PlaneGeometry(Math.min(s.w*.72,6.8),1.1),nightSignMaterial(tex,{strength:neon?2.45:1.05}));
+    const signMat=horizontalSigns[style]??=nightSignMaterial(nightSignTextures({title:ja,sub:en,bg,ink,accent,width:512,height:180,align:'left',neon}),{strength:neon?2.45:1.05});
+    const sign=new T.Mesh(new T.PlaneGeometry(Math.min(s.w*.72,6.8),1.1),signMat);
     sign.name="Wangan district · distinct sign and neon border";
     sign.position.set(s.x,s.y+.32,s.z);sign.rotation.y=s.yaw;scene.add(sign);
     trim.push(item(s.x+nx*.036,s.y+.88,s.z+nz*.036,Math.min(s.w*.72,6.8)+.09,.12,.19,s.yaw,0x444c4a));
@@ -201,8 +204,8 @@ function districtSigns(scene,shops,samples) {
     scene.add(source);
     if(idx%3!==2){
       const vx=s.x+tx*(Math.min(s.w*.38,5.1))+nx*.42,vz=s.z+tz*(Math.min(s.w*.38,5.1))+nz*.42;
-      const vt=nightSignTextures({title:ja,bg,ink,accent,width:96,height:384,vertical:true,neon:true});
-      const vertical=new T.Mesh(new T.PlaneGeometry(.72,2.88),nightSignMaterial(vt,{strength:2.55,double:true}));
+      const verticalMat=verticalSigns[style]??=nightSignMaterial(nightSignTextures({title:ja,bg,ink,accent,width:96,height:384,vertical:true,neon:true}),{strength:2.55,double:true});
+      const vertical=new T.Mesh(new T.PlaneGeometry(.72,2.88),verticalMat);
       vertical.name="Wangan district · vertical neon sign";
       vertical.position.set(vx,s.y+1.6,vz);vertical.rotation.y=s.yaw+Math.PI*.5;scene.add(vertical);
       trim.push(item(vx,s.y+1.6,vz,.17,3.0,.07,s.yaw,0x40494b));
@@ -412,12 +415,16 @@ function addTokyoDistrict(scene,samples){
   const shellRough=[.44,.88,.77];
   for(let i=0;i<3;i++){
     const map=concreteFacade(93+i*9,shellColors[i],i);
-    wanganBatch(scene,["Wangan district · office spandrels","Wangan district · cream apartment concrete","Wangan district · ceramic panel cladding"][i],
+    const shell=wanganBatch(scene,["Wangan district · office spandrels","Wangan district · cream apartment concrete","Wangan district · ceramic panel cladding"][i],
       material(0xffffff,shellRough[i],i===0?.12:0,{map,bumpMap:map,bumpScale:i===0?.04:.075}),box,nearBlocks[i],true);
+    registerBuildings(scene,shell,nearBlocks[i]);
   }
   wanganBatch(scene,"Wangan district · facade vertical fins",material(0xffffff,.56,.27),box,floorColumns);
   for(let i=0;i<3;i++){const map=shopGlassMap(i);wanganBatch(scene,"Wangan district · lit shop interiors "+i,new T.MeshBasicMaterial({map,color:new T.Color(1.25,1.20,1.12)}),plane,shopPanes[i]);}
-  for(let i=0;i<3;i++)wanganBatch(scene,"Wangan district · distant buildings "+i,midFacade(19+i*33,i),box,midBlocks[i]);
+  for(let i=0;i<3;i++){
+    const shell=wanganBatch(scene,"Wangan district · distant buildings "+i,midFacade(19+i*33,i),box,midBlocks[i]);
+    registerBuildings(scene,shell,midBlocks[i]);
+  }
   wanganBatch(scene,"Wangan district · recessed windows",material(0xffffff,.79,.07),plane,glass);
   const darkWindowMap=nightGlassTexture(480);
   wanganBatch(scene,"Wangan district · dark room glass",material(0xffffff,.34,.12,{map:darkWindowMap,emissiveMap:darkWindowMap,emissive:0x7293a3,emissiveIntensity:.055,envMapIntensity:.50}),plane,doors);

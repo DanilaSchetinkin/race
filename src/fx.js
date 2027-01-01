@@ -35,30 +35,37 @@ function makeSmokeTexture() {
 }
 
 export function createFx(scene) {
-  const smoke = [];
-  const smokeMap = makeSmokeTexture();
-  for (let i = 0; i < 80; i += 1) {
-    const mat = new THREE.SpriteMaterial({
-      map: smokeMap,
-      color: 0xc5cad2,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    const puff = new THREE.Sprite(mat);
-    puff.visible = false;
-    puff.userData.keep = true;
-    scene.add(puff);
-    smoke.push({ mesh: puff, life: 0, rise: 0.42 });
-  }
+  // A single transparent batch replaces 120 individually sorted sprites.
+  // Orientation is applied in view space, just like THREE.Sprite.
+  const particle = color => ({
+    life:0, position:new THREE.Vector3(), scale:new THREE.Vector3(),
+    color:new THREE.Color(color), opacity:0, rotation:0, depth:0
+  });
+  const smoke=Array.from({length:80},()=>particle(0xc5cad2));
+  const splashes=Array.from({length:40},()=>particle(0xb9d4ea));
+  const particles=[...smoke,...splashes], active=[];
+  const quad=new THREE.PlaneGeometry(1,1);
+  const rgba=new THREE.InstancedBufferAttribute(new Float32Array(particles.length*4),4);
+  quad.setAttribute("color",rgba.setUsage(THREE.DynamicDrawUsage));
+  const vapour=new THREE.MeshBasicMaterial({
+    map:makeSmokeTexture(),vertexColors:true,transparent:true,depthWrite:false
+  });
+  vapour.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace("#include <project_vertex>",`
+      vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
+      mvPosition.xy += mat2(instanceMatrix) * position.xy;
+      gl_Position = projectionMatrix * mvPosition;
+    `);
+  };
 
   // One draw for all tyre ribbons. Each car maintains its own contact pair.
   const limit = 768;
+  const liveSkids=[];
   const skids = Array.from({length:limit},()=>({life:0,matrix:new THREE.Matrix4()}));
   const skidGeo = new THREE.PlaneGeometry(.245,1);
   skidGeo.rotateX(-Math.PI/2);
   const fade = new THREE.InstancedBufferAttribute(new Float32Array(limit),1);
-  skidGeo.setAttribute("fade",fade);
+  skidGeo.setAttribute("fade",fade.setUsage(THREE.DynamicDrawUsage));
   const mat = new THREE.MeshBasicMaterial({color:0x03050a,transparent:true,depthWrite:false});
   mat.onBeforeCompile = shader => {
     shader.vertexShader = "attribute float fade; varying float skidFade;\n" +
@@ -75,34 +82,57 @@ export function createFx(scene) {
   const segment = new THREE.Object3D();
   let previous = new WeakMap();
 
-  const splashes = [];
-  for (let i = 0; i < 40; i += 1) {
-    const mat = new THREE.SpriteMaterial({
-      map: smokeMap,
-      color: 0xb9d4ea,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    const drop = new THREE.Sprite(mat);
-    drop.visible = false;
-    drop.userData.keep = true;
-    scene.add(drop);
-    splashes.push({ mesh: drop, life: 0 });
-  }
+  const clouds=new THREE.InstancedMesh(quad,vapour,particles.length);
+  clouds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  clouds.name="Tire smoke and rain spray";
+  clouds.visible=false;
+  clouds.count=0;
+  clouds.userData.keep=true;
+  clouds.frustumCulled=false;
+  clouds.boundingSphere=new THREE.Sphere(new THREE.Vector3(),Infinity);
+  scene.add(clouds);
+  const billboard=new THREE.Object3D();
+  const before=scene.onBeforeRender;
+  scene.onBeforeRender=function(renderer,world,camera,target){
+    before.call(this,renderer,world,camera,target);
+    if(!clouds.visible)return;
+    const m=camera.matrixWorldInverse.elements;
+    for(const p of active){
+      const {x,y,z}=p.position;
+      p.depth=m[2]*x+m[6]*y+m[10]*z;
+    }
+    active.sort((a,b)=>a.depth-b.depth);
+    for(let i=0;i<active.length;i++){
+      const p=active[i];
+      billboard.position.copy(p.position);
+      billboard.scale.copy(p.scale);
+      billboard.rotation.z=p.rotation;
+      billboard.updateMatrix();
+      clouds.setMatrixAt(i,billboard.matrix);
+      rgba.setXYZW(i,p.color.r,p.color.g,p.color.b,p.opacity);
+    }
+    clouds.instanceMatrix.needsUpdate=rgba.needsUpdate=true;
+  };
 
   let smokeIndex = 0;
-  let skidIndex = 0;
+  let skidIndex = 0, lastCount=0, tracksDirty=false;
   let splashIndex = 0;
   let timers = new WeakMap();
 
   return {
+    // Both batches may be invisible after a reset. Submit their materials
+    // for compilation without making dormant particles visible in the garage.
+    prepareDrive(renderer,objects) {
+      renderer.initTexture(vapour.map);
+      if(!tracks.visible)objects.push(tracks);
+      if(!clouds.visible)objects.push(clouds);
+    },
     reset() {
-      for(const mark of skids) mark.life=0;
-      for(const item of [...smoke,...splashes]) {
-        item.life=0;
-        item.mesh.visible=false;
-      }
+      for(const mark of liveSkids) mark.life=0;
+      liveSkids.length=0;
+      for(const item of particles) item.life=0;
+      active.length=clouds.count=0;
+      clouds.visible=false;
       tracks.count=0;
       tracks.visible=false;
       previous=new WeakMap();
@@ -142,13 +172,12 @@ export function createFx(scene) {
           const spread=Math.sign(ox)*(.28+.26*Math.cos(smokeIndex*1.72));
           puff.dx = spread*Math.cos(state.yaw)+(state.vx||0)*.055;
           puff.dz = -spread*Math.sin(state.yaw)+(state.vz||0)*.055;
-          puff.mesh.material.rotation = smokeIndex*2.39;
+          puff.rotation = smokeIndex*2.39;
           puff.rise = state.burnout ? 1.05 : .48+.26*Math.cos(smokeIndex*2.7);
-          puff.mesh.visible = true;
-          puff.mesh.position.set(wx, roadY + .14, wz);
-          puff.mesh.scale.set(.73+spin*.38,.41+spin*.23,1);
-          puff.mesh.material.color.set(smokeColor || (state.burnout ? 0xd8cfc0 : wet ? 0xb7c4cc : 0xc5cad2));
-          puff.mesh.material.opacity = 0;
+          puff.position.set(wx, roadY + .14, wz);
+          puff.scale.set(.73+spin*.38,.41+spin*.23,1);
+          puff.color.set(smokeColor || (state.burnout ? 0xd8cfc0 : wet ? 0xb7c4cc : 0xc5cad2));
+          puff.opacity = 0;
         }
 
         if (sliding) {
@@ -161,6 +190,7 @@ export function createFx(scene) {
             if(distance>.025 && distance<Math.max(4,Math.min(7,state.speed/EMISSION_HZ[quality.name]*1.8)) && Math.abs(dy)<1.2) {
               const mark=skids[skidIndex];
               skidIndex=(skidIndex+1)%limit;
+              if(mark.life<=0)liveSkids.push(mark);
               mark.life=mark.duration=wet ? SKID_LIFE*.40 : SKID_LIFE;
               mark.opacity=wet ? .24 : SKID_OPACITY;
               segment.position.set((old.x+wx)/2,(old.y+y)/2,(old.z+wz)/2);
@@ -168,6 +198,7 @@ export function createFx(scene) {
               segment.scale.z=Math.hypot(distance,dy)+.015;
               segment.updateMatrix();
               mark.matrix.copy(segment.matrix);
+              tracksDirty=true;
             }
           }
         }
@@ -181,11 +212,10 @@ export function createFx(scene) {
           splash.dx=(state.vx||0)*.035-Math.sin(state.yaw)*(.3+speed*2)+Math.cos(state.yaw)*Math.sign(ox)*.52;
           splash.dz=(state.vz||0)*.035-Math.cos(state.yaw)*(.3+speed*2)-Math.sin(state.yaw)*Math.sign(ox)*.52;
           splash.rise=.30+speed*.82;
-          splash.mesh.visible = true;
-          splash.mesh.position.set(wx, roadY+.095,wz);
-          splash.mesh.scale.set(.64+speed*.79,.28+speed*.42,1);
-          splash.mesh.material.rotation=Math.sign(ox)*.20;
-          splash.mesh.material.opacity=0;
+          splash.position.set(wx, roadY+.095,wz);
+          splash.scale.set(.64+speed*.79,.28+speed*.42,1);
+          splash.rotation=Math.sign(ox)*.20;
+          splash.opacity=0;
         }
       }
       if(points.length) previous.set(state,points);
@@ -195,39 +225,58 @@ export function createFx(scene) {
       for (const puff of smoke) {
         if (puff.life <= 0) continue;
         puff.life -= dt;
-        puff.mesh.position.y += dt * puff.rise;
-        puff.mesh.position.x += dt*puff.dx;
-        puff.mesh.position.z += dt*puff.dz;
-        puff.mesh.material.rotation+=dt*(puff.dz-puff.dx)*.5;
-        puff.mesh.scale.x +=dt*2.45;
-        puff.mesh.scale.y +=dt*1.72;
+        puff.position.y += dt * puff.rise;
+        puff.position.x += dt*puff.dx;
+        puff.position.z += dt*puff.dz;
+        puff.rotation+=dt*(puff.dz-puff.dx)*.5;
+        puff.scale.x +=dt*2.45;
+        puff.scale.y +=dt*1.72;
         const age=1-puff.life/puff.duration;
-        puff.mesh.material.opacity = Math.max(0,Math.min(1,age*9)*Math.max(0,1-age)**1.4*puff.density);
-        if (puff.life <= 0) puff.mesh.visible = false;
+        puff.opacity = Math.max(0,Math.min(1,age*9)*Math.max(0,1-age)**1.4*puff.density);
       }
       let count=0;
-      for (const mark of skids) {
-        if(mark.life<=0) continue;
+      for (let index=0; index<liveSkids.length; index++) {
+        const mark=liveSkids[index];
         mark.life-=dt;
         if(mark.life<=0) continue;
-        tracks.setMatrixAt(count,mark.matrix);
+        liveSkids[count]=mark;
+        if(tracksDirty || count!==index)tracks.setMatrixAt(count,mark.matrix);
         fade.setX(count++,mark.opacity*Math.min(1,mark.life/(mark.duration*.35)));
       }
-      tracks.count=count;
+      liveSkids.length=tracks.count=count;
       tracks.visible=count>0;
-      if(count) tracks.instanceMatrix.needsUpdate=fade.needsUpdate=true;
+      if(count){
+        if(tracksDirty || count!==lastCount){
+          tracks.instanceMatrix.clearUpdateRanges();
+          tracks.instanceMatrix.addUpdateRange(0,count*16);
+          tracks.instanceMatrix.needsUpdate=true;
+        }
+        fade.clearUpdateRanges();
+        fade.addUpdateRange(0,count);
+        fade.needsUpdate=true;
+      }
+      lastCount=count;
+      tracksDirty=false;
       for (const splash of splashes) {
         if (splash.life <= 0) continue;
         splash.life -= dt;
-        splash.mesh.position.x += dt*splash.dx;
-        splash.mesh.position.z += dt*splash.dz;
-        splash.mesh.position.y += dt*splash.rise;
-        splash.mesh.scale.x += dt*1.1;
-        splash.mesh.scale.y += dt*.84;
+        splash.position.x += dt*splash.dx;
+        splash.position.z += dt*splash.dz;
+        splash.position.y += dt*splash.rise;
+        splash.scale.x += dt*1.1;
+        splash.scale.y += dt*.84;
         const age=1-splash.life/splash.duration;
-        splash.mesh.material.opacity=Math.max(0,Math.min(1,age*14)*(1-age)*splash.density);
-        if (splash.life <= 0) splash.mesh.visible = false;
+        splash.opacity=Math.max(0,Math.min(1,age*14)*(1-age)*splash.density);
       }
+      active.length=0;
+      const center=clouds.boundingSphere.center.set(0,0,0);
+      for(const p of particles)if(p.life>0){
+        active.push(p);
+        center.add(p.position);
+      }
+      clouds.count=active.length;
+      clouds.visible=clouds.count>0;
+      if(clouds.visible)center.multiplyScalar(1/clouds.count);
     },
   };
 }

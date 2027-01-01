@@ -1,3 +1,5 @@
+import {canvasAtlas,atlasUV} from "./textureAtlas.js";
+import {cullStaticInstances} from "./staticVisibility.js";
 import * as T from "three";
 import { randomStream } from "./random.js";
 import { tougeCloudTexture } from "./lightAtmosphere.js";
@@ -16,11 +18,13 @@ function makeBatch(scene,geo,mat,name,cast=false){
     const d=b.clone().sub(a),c=a.clone().lerp(b,.5);
     add(c.x,c.y,c.z,r,d.length(),r,new T.Quaternion().setFromUnitVectors(UP,d.normalize()),tint);
   }
-  function flush(){
+  function flush(animated=false){
     if(!pos.length){geo.dispose();mat.dispose();return;}
     const mesh=new T.InstancedMesh(geo,mat,pos.length);
     pos.forEach((v,i)=>{mesh.setMatrixAt(i,v);mesh.setColorAt(i,tints[i]);});
-    mesh.computeBoundingSphere();mesh.receiveShadow=cast;mesh.castShadow=cast;mesh.name=name;scene.add(mesh);return mesh;
+    mesh.computeBoundingSphere();mesh.receiveShadow=cast;mesh.castShadow=cast;mesh.name=name;scene.add(mesh);
+    if(!animated)cullStaticInstances(scene,mesh);
+    return mesh;
   }
   return {add,link,flush};
 }
@@ -131,8 +135,7 @@ function facadeMap(style,seed){
     const x=rand()*w,y=rand()*h;
     g.fillStyle=rand()<.65?"#09111613":"#9fa9a90b";g.fillRect(x,y,1+rand()*2.2,1+rand()*12);
   }
-  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
-  return map;
+  return c;
 }
 
 function distantRidge(scene){
@@ -193,7 +196,7 @@ function atmosphere(scene){
   // This map is 3D city-specific, not the shared striped-box urban skyline.
   const geo=new T.SphereGeometry(1450,128,64);geo.scale(-1,1,1);
   const sky=new T.Mesh(geo,new T.MeshBasicMaterial({map:tougeCloudTexture(true),fog:false,depthWrite:false,toneMapped:false}));
-  sky.rotation.y=Math.PI/2;sky.frustumCulled=false;sky.renderOrder=-100;
+  sky.rotation.y=Math.PI/2;sky.frustumCulled=false;sky.renderOrder=100; // Let opaque scenery reject covered sky pixels.
   sky.onBeforeRender=(_,__,cam)=>{sky.position.copy(cam.position);sky.updateMatrixWorld();};
   sky.name="parking urban overcast sky";scene.add(sky);
 }
@@ -324,15 +327,29 @@ export function addParkingCity(scene){
   const towerX=300,towerZ=-146;
   communicationsTower(scene,towerX,towerZ);
   const rand=randomStream(8927),placed=[{x:towerX,z:towerZ,w:35,d:35}];
-  const batches=styles.map((style,i)=>[0,1,2].map(j=>{
-    const map=facadeMap(style,431+i*782+j*247);
+  const batches=styles.map((style,i)=>{
+    const images=[0,1,2].map(j=>facadeMap(style,431+i*782+j*247));
+    // Styles 0, 1 and 2 line the garage perimeter. The others only
+    // appear on the outlying streets and skyline.
+    const {texture:map,rects}=canvasAtlas(images,{scale:i<3?1:.5,anisotropy:8});
+    const geo=new T.BoxGeometry(),uv=[];
     const mat=new T.MeshBasicMaterial({map,fog:false,toneMapped:true});
-    mat.customProgramCacheKey=()=>"parking-lit-facade-v64";
-    mat.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`float p64=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+    mat.customProgramCacheKey=()=>"parking-lit-facade-atlas";
+    mat.onBeforeCompile=shader=>{atlasUV(shader);shader.fragmentShader=shader.fragmentShader.replace("#include <opaque_fragment>",`float p64=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
       outgoingLight*=mix(1.,2.65,smoothstep(.075,.32,p64));
       #include <opaque_fragment>`);};
-    return makeBatch(scene,new T.BoxGeometry(1,1,1),mat,"Tokyo district: "+style.name+" facade "+j);
-  }));
+    const batch=makeBatch(scene,geo,mat,"Tokyo district: "+style.name);
+    return {
+      add(variant,...args){
+        rects.get(images[variant]).toArray(uv,uv.length);
+        batch.add(...args);
+      },
+      flush(){
+        geo.setAttribute("atlasRect",new T.InstancedBufferAttribute(new Float32Array(uv),4));
+        return batch.flush();
+      }
+    };
+  });
   const roofs=makeBatch(scene,new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({fog:false}),"city rooftop slabs, stairs and crown setbacks");
   const fins=makeBatch(scene,new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({fog:false}),"city building structural fins and equipment silhouettes");
   const masts=makeBatch(scene,new T.CylinderGeometry(1,1,1,7),new T.MeshBasicMaterial({fog:false}),"city antennas and rooftop mechanical stacks");
@@ -353,7 +370,7 @@ export function addParkingCity(scene){
     const color=new T.Color().setRGB(shade*.95,shade,shade*1.10);
     const roofTint=layer===0?0x26323b:layer===1?0x202d38:0x1b2833;
     const variant=Math.floor(rand()*3);
-    batches[kind][variant].add(x,h*.5-.8,z,w,h,d,yaw,color);
+    batches[kind].add(variant,x,h*.5-.8,z,w,h,d,yaw,color);
     roofs.add(x,h-.63,z,w+.38,.34,d+.38,yaw,roofTint);
     // Upper equipment floors on shorter buildings and a stepped crown
     // on some tall office towers. All rooftop geometry follows the tower yaw.
@@ -417,9 +434,9 @@ export function addParkingCity(scene){
   }
   // Preserve the established scene names used by the game regression suite.
   let firstDistrict=true;
-  for(const variants of batches)for(const b of variants){const m=b.flush();if(firstDistrict&&m){m.name="District 0";firstDistrict=false;}}
+  for(const b of batches){const m=b.flush();if(firstDistrict&&m){m.name="District 0";firstDistrict=false;}}
   for(const b of [roofs,fins,masts])b.flush();
-  const lights=aviation.flush();
+  const lights=aviation.flush(true);
   if(lights){
     const c=new T.Color();
     registerUrbanMotion(scene,lights,t=>{

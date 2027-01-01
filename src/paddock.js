@@ -31,9 +31,11 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
   orbit.minDistance = 1.5;
   orbit.maxDistance = 100;
   const settings = normalizeOptions(read("options", {}));
-  function apply() {
-    applyRendererQuality(renderer, composer, bloom);
-    applySceneQuality(scene);
+  function apply(id) {
+    if(!id || id==="quality"){
+      applyRendererQuality(renderer, composer, bloom);
+      applySceneQuality(scene);
+    }
     audio.volume(Number(el("volume").value) / 100);
     el("radar").hidden = !el("map-toggle").checked;
   }
@@ -44,7 +46,7 @@ export function createPaddock(scene, camera, renderer, composer, bloom, audio) {
     field.onchange = () => {
       settings[id] = field[key];
       save("options", settings);
-      apply();
+      apply(id);
     };
   }
   apply();

@@ -1,5 +1,6 @@
 import { cpSync } from "node:fs";
-import { relative, sep } from "node:path";
+import { join, relative, sep } from "node:path";
+import { compressModels } from "./tools/packModels.mjs";
 import { defineConfig } from "vite";
 import { lanVitePlugin } from "./src/lanServer.js";
 
@@ -16,13 +17,17 @@ function runtimeFiles() {
     name: "race-runtime-files",
     apply: "build",
     configResolved(config) { publicDir = config.publicDir; },
-    writeBundle({dir}) {
+    async writeBundle({dir}) {
+      const models=[];
       cpSync(publicDir, dir, {recursive:true, filter(source) {
         const path = relative(publicDir,source).split(sep).join("/");
-        if (path.startsWith("models/fleet/")) return path === "models/fleet/cockpit.glb";
-        if (path.startsWith("models/rx7/")) return path === "models/rx7/rx7.glb";
-        return !offlineOnly.has(path);
+        if (path.startsWith("models/fleet/") && path !== "models/fleet/cockpit.glb") return false;
+        if (path.startsWith("models/rx7/") && path !== "models/rx7/rx7.glb") return false;
+        if (offlineOnly.has(path)) return false;
+        if(path.startsWith("models/")&&path.endsWith(".glb"))models.push(join(dir,path));
+        return true;
       }});
+      await compressModels(models);
     }
   };
 }

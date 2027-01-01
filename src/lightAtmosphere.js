@@ -5,16 +5,23 @@ import * as THREE from 'three';
 const TAU = Math.PI * 2;
 const skyCanvases=new Map();
 function skyTexture(canvas){const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.wrapS=THREE.RepeatWrapping;return map;}
-function noiseGrid(x, y, nx, ny, seed) {
-  const ix=Math.floor(x*nx), iy=Math.floor(y*ny);
-  const sx=x*nx-ix, sy=y*ny-iy;
-  const tx=sx*sx*(3-2*sx), ty=sy*sy*(3-2*sy);
-  function value(a,b) {
-    let n=Math.imul(((a%nx)+nx)%nx+1237,393555900)+Math.imul(b+seed*137,3266489917);
+// Precompute the lattice instead of hashing four corners for every pixel.
+// Extra rows cover the warped sample just outside either vertical edge.
+function noiseGrid(nx, ny, seed) {
+  const pitch=nx+1, values=new Float64Array(pitch*(ny+4));
+  for(let b=-1;b<=ny+2;b++)for(let a=0;a<=nx;a++){
+    let n=Math.imul(a%nx+1237,393555900)+Math.imul(b+seed*137,3266489917);
     n=Math.imul(n^(n>>>16),2246822519); n=Math.imul(n^(n>>>13),3266489917);
-    return ((n^(n>>>16))>>>0)/4294967295;
+    values[(b+1)*pitch+a]=((n^(n>>>16))>>>0)/4294967295;
   }
-  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(value(ix,iy),value(ix+1,iy),tx),THREE.MathUtils.lerp(value(ix,iy+1),value(ix+1,iy+1),tx),ty);
+  return (x,y)=>{
+    const ix=Math.floor(x*nx), iy=Math.floor(y*ny);
+    const sx=x*nx-ix, sy=y*ny-iy;
+    const tx=sx*sx*(3-2*sx), ty=sy*sy*(3-2*sy);
+    const i=(iy+1)*pitch+(ix<0?ix+nx:ix>=nx?ix-nx:ix);
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(values[i],values[i+1],tx),
+      THREE.MathUtils.lerp(values[i+pitch],values[i+pitch+1],tx),ty);
+  };
 }
 export function tougeCloudTexture(urban=false) {
   const key=Boolean(urban);
@@ -29,21 +36,26 @@ export function tougeCloudTexture(urban=false) {
   }
   // Horizontally layered overcast, cloud-base glow diffused by humid air.
   // Noise is periodic at the panorama seam; all features are generated locally.
+  const warpField=noiseGrid(6,9,171), coarse=noiseGrid(9,18,16), mid=noiseGrid(22,45,71);
+  const fine=noiseGrid(51,88,33), grain=noiseGrid(106,155,95), banks=noiseGrid(4,11,64);
+  const city=new Float64Array(c.width);
+  for(let i=0;i<c.width;i++){
+    const u=i/c.width;
+    city[i]=Math.pow(Math.max(0,Math.cos(TAU*(u-.64))),8)+Math.pow(Math.max(0,Math.cos(TAU*(u-.22))),15)*.45;
+  }
   for(let j=0;j<c.height;j++) {
     const v=j/(c.height-1), h=Math.max(0,1-v*2);
     const horizon=Math.exp(-h*5.2), high=Math.sin(Math.PI*Math.min(1,h)*.82);
     for(let i=0;i<c.width;i++) {
       const u=i/c.width;
-      const warp=noiseGrid(u,v,6,9,171)-.5;
-      const cloud=noiseGrid(u+warp*.028,v+warp*.022,9,18,16)*.47+
-        noiseGrid(u,v,22,45,71)*.30+noiseGrid(u+warp*.014,v,51,88,33)*.15+
-        noiseGrid(u,v,106,155,95)*.08;
+      const warp=warpField(u,v)-.5;
+      const cloud=coarse(u+warp*.028,v+warp*.022)*.47+
+        mid(u,v)*.30+fine(u+warp*.014,v)*.15+
+        grain(u,v)*.08;
       const coverage=THREE.MathUtils.smoothstep(cloud,.27,.76);
-      const bank=THREE.MathUtils.smoothstep(noiseGrid(u,v,4,11,64),.25,.78);
+      const bank=THREE.MathUtils.smoothstep(banks(u,v),.25,.78);
       const thickness=.55*coverage+.45*bank;
-      const cityA=Math.pow(Math.max(0,Math.cos(TAU*(u-.64))),8);
-      const cityB=Math.pow(Math.max(0,Math.cos(TAU*(u-.22))),15)*.45;
-      const glow=(cityA+cityB)*horizon;
+      const glow=city[i]*horizon;
       const moist=(.5+.7*thickness)*horizon;
       const k=(j*c.width+i)*4;
       image.data[k]=(urban?11:8)+(urban?34:20)*horizon+(urban?17:10)*glow+13*moist-4*thickness*high;
@@ -61,6 +73,7 @@ export function tougeCloudTexture(urban=false) {
 // high-energy city lamps. Local lights on the road render actual highlights;
 // the probe keeps broad sky reflections on the roof and wet pavement soft.
 export function tougeReflection() {
+  const coarse=noiseGrid(10,9,87),fine=noiseGrid(27,19,23);
   const w=384,h=192,data=new Uint16Array(w*h*4);
   for(let y=0;y<h;y++) {
     const v=y/h;
@@ -69,7 +82,7 @@ export function tougeReflection() {
       const horizon=.5+.023*Math.sin(6*a)+.014*Math.sin(13*a+1.5);
       const sky=v>horizon;
       const k=sky?.10+.36*Math.exp(-Math.max(0,v-.5)*8):.027+.027*Math.exp(-Math.abs(v-horizon)*17);
-      const n=.72+.32*noiseGrid(u,v,10,9,87)+.10*noiseGrid(u,v,27,19,23);
+      const n=.72+.32*coarse(u,v)+.10*fine(u,v);
       const valley=sky?0:Math.pow(Math.max(0,Math.cos(a-3.4)),10)*Math.exp(-Math.abs(v-horizon)*60)*.11;
       const p=4*(y*w+x);
       data[p]=THREE.DataUtils.toHalfFloat(k*n*.68+valley);

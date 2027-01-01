@@ -1,3 +1,5 @@
+import {panelBatch} from "./textureAtlas.js";
+import {cullStaticInstances} from "./staticVisibility.js";
 import * as T from "three";
 import { randomStream } from "./random.js";
 import { FLOOR_H,FLOOR_COUNT,GARAGE_W,GARAGE_D,ROAD_HALF,rampHolesForFloor } from "./driftZone.js";
@@ -24,17 +26,15 @@ function pack(scene,geo,mat,name,cast=false,transparent=false){
     list.forEach((v,i)=>{mesh.setMatrixAt(i,v);mesh.setColorAt(i,colors[i]);});
     mesh.receiveShadow=true;mesh.castShadow=cast;mesh.name=name;mesh.computeBoundingSphere();
     if(transparent)mesh.renderOrder=1;
-    scene.add(mesh);return mesh;
+    scene.add(mesh);
+    cullStaticInstances(scene,mesh);
+    return mesh;
   }
   return {put,link,commit};
 }
 function canvas(w,h,draw){
   const c=document.createElement("canvas");c.width=w;c.height=h;draw(c.getContext("2d"),w,h);
   return configureCanvasTexture(new T.CanvasTexture(c),1,1);
-}
-function face(scene,map,x,y,z,yaw,w,h,emission=.1){
-  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:emission,roughness:.65}));
-  m.position.set(x,y,z);m.rotation.y=yaw;m.receiveShadow=true;m.name="garage original signage and control panel";scene.add(m);
 }
 function hole(f,x,z,rx=0,rz=0){
   return rampHolesForFloor(f).some(h=>x+rx>h.x0-.12&&x-rx<h.x1+.12&&z+rz>h.z0-.12&&z-rz<h.z1+.12);
@@ -177,6 +177,7 @@ function softMaterial(map,opacity=.74){
 }
 
 export function addParkingAuthenticity(scene,samples,columns,sets){
+  const panels=panelBatch(scene,"garage original signage and control panel",{emission:.1});
   const rand=randomStream(7309);
   const concrete=pack(scene,new T.BoxGeometry(1,1,1),sets.material(0xa6a7a0),"service landings, curb caps and rooftop plant plinths",true);
   const steel=pack(scene,new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({roughness:.67,metalness:.32}),"service cabinets and duct panels",true);
@@ -215,16 +216,16 @@ export function addParkingAuthenticity(scene,samples,columns,sets){
     const vx=x-1.6,pz=z+side*.22;
     steel.put(vx,y+1.19,pz,1.19,2.38,.83,0,0xaab3b4);
     rubber.put(vx,y+.12,pz,1.22,.21,.87,0,0x303b40);
-    face(scene,vending,vx,y+1.21,pz+n*.423,yaw,1.12,2.28,.6);
+    panels.add(vending,vx,y+1.21,pz+n*.423,yaw,1.12,2.28,.6);
     steel.put(x+.05,y+.94,pz,.70,1.88,.51,0,0xd4d5c7);
-    face(scene,payment,x+.05,y+.96,pz+n*.261,yaw,.63,1.81,.18);
+    panels.add(payment,x+.05,y+.96,pz+n*.261,yaw,.63,1.81,.18);
     steel.put(x+1.14,y+1.19,pz,1.05,2.12,.46,0,0x718282);
     for(let dy=.63;dy<1.6;dy+=.11)rubber.put(x+1.14,y+dy,pz+n*.24,.80,.028,.026,0,0x263936);
     steel.put(x+2.18,y+1.0,pz,.46,1.41,.42,0,0xa62e2e);
     rubber.put(x+2.18,y+1.24,pz+n*.22,.25,.38,.025,0,0x541e1e);
     steel.put(x+2.18,y+1.44,pz+n*.23,.08,.08,.06,0,0xe6d7bf);
-    face(scene,exit,x+2.2,y+2.45,pz+n*.25,yaw,1.18,.44,.55);
-    face(scene,facility,x-.55,y+2.61,z+n*.78,yaw,3.6,.89,.23);
+    panels.add(exit,x+2.2,y+2.45,pz+n*.25,yaw,1.18,.44,.55);
+    panels.add(facility,x-.55,y+2.61,z+n*.78,yaw,3.6,.89,.23);
     for(const dx of [-2.30,1.62]){
       bright.put(x+dx,y+2.95,z+n*.76,.82,.055,.21);
       // One localized warm spill (shielded) per service landing; no upward bloom.
@@ -247,7 +248,7 @@ export function addParkingAuthenticity(scene,samples,columns,sets){
     pipe.link(rear,pos,.047,.047,0x69716c);
     mirrorLens.put(x,y+2.68,z,.44,.38,.105,angle);
     mirrorRim.put(x,y+2.68,z,.44,.38,.43,angle);
-    face(scene,slow,x,y+1.79,z,angle,.48,.48,.015);
+    panels.add(slow,x,y+1.79,z,angle,.48,.48,.015);
   }
   safetyMirror(GARAGE_W*.5+.43,-21,0,-.89,-.46);
   safetyMirror(-GARAGE_W*.5-.43,21,1,.89,.46);
@@ -309,8 +310,8 @@ export function addParkingAuthenticity(scene,samples,columns,sets){
         }
       }
       // Emergency lights on soffits at service landings and visible exits.
-      face(scene,exit,-35,y+4.4,-42,0,1.38,.5,.5);
-      face(scene,exit,27,y+4.4,42,Math.PI,1.38,.5,.5);
+      panels.add(exit,-35,y+4.4,-42,0,1.38,.5,.5);
+      panels.add(exit,27,y+4.4,42,Math.PI,1.38,.5,.5);
     }
     // Traffic paint stripes for the walkway behind the parking stalls, entirely flat.
     for(const side of [-1,1]){
@@ -391,4 +392,5 @@ export function addParkingAuthenticity(scene,samples,columns,sets){
       mesh.instanceMatrix.needsUpdate=true;
     });
   }
+  panels.flush();
 }

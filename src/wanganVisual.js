@@ -1,4 +1,6 @@
-import {staticSectors} from './sectorBatchV7.js';
+import {queueCityBoxes} from "./wanganBatches.js";
+import {skipUnlitPixels} from "./localLighting.js";
+import {cullStaticInstances} from "./staticVisibility.js";
 import {injectPlanarRoad,syncPlanarRoad} from './planarRoad.js';
 import {makeWearUniform, roadWearGLSL, asphaltWearGLSL} from './pbrWearV62.js';
 import * as T from "three";
@@ -13,11 +15,6 @@ const vec=(x,y,z)=>new T.Vector3(x,y,z);
 
 export function wanganBatch(scene,name,material,geometry,spots,shadow=false) {
   if(!spots.length)return null;
-  if(spots.length>=850&&!material.transparent&&/Wangan district|Wangan port · container|Wangan city/i.test(name)&&/mullion|grille|frame|locking gear|window|facade/i.test(name)&&!/moving|working|aviation/i.test(name)){
-    const pivot=new T.Object3D(),matrices=[],colors=[];
-    for(const s of spots){pivot.position.set(s.x,s.y,s.z);pivot.scale.set(s.w??1,s.h??1,s.d??1);if(s.quat)pivot.quaternion.copy(s.quat);else pivot.rotation.set(s.rx??0,s.yaw??0,s.rz??0,"YXZ");pivot.updateMatrix();matrices.push(pivot.matrix.clone());colors.push(s.color===undefined?null:new T.Color(s.color));}
-    return staticSectors(scene,geometry,material,matrices,colors,name,{receive:shadow,cell:78,lowDistance:/mullion|grille|frame|locking gear|trim/i.test(name)?72:0})[0];
-  }
   const mesh=new T.InstancedMesh(geometry,material,spots.length);
   const pivot=new T.Object3D();
   const color=new T.Color();
@@ -30,7 +27,16 @@ export function wanganBatch(scene,name,material,geometry,spots,shadow=false) {
     if(s.color!==undefined)mesh.setColorAt(i,color.set(s.color));
   });
   mesh.name=name;mesh.receiveShadow=shadow;mesh.castShadow=false;
-  scene.add(mesh);return mesh;
+  if(material.isMeshStandardMaterial&&material.onBeforeCompile===T.Material.prototype.onBeforeCompile)material.onBeforeCompile=skipUnlitPixels;
+  if(!/moving|working|aviation/i.test(name)){
+    const small=spots.length>=850 && /Wangan district|Wangan port · container|Wangan city/i.test(name)
+      && /mullion|grille|frame|locking gear|trim/i.test(name);
+    mesh.matrixAutoUpdate=false;
+    if(queueCityBoxes(scene,mesh,small?72:0))return mesh;
+    scene.add(mesh);
+    cullStaticInstances(scene,mesh,{cell:small?32:spots.length>350?8:20,lowDistance:small?72:0,tight:true});
+  }else scene.add(mesh);
+  return mesh;
 }
 
 const standard=(color,roughness=.85,metalness=0,more={})=>new T.MeshStandardMaterial({color,roughness,metalness,...more});
@@ -98,9 +104,10 @@ export function finishWanganRoad(road,roadHalf) {
       }
       ["map","normalMap","roughnessMap"].forEach((key,i)=>{
         const tex=results[i].value;
+        if(i===2)tex.format=T.RGFormat;
         tex.colorSpace=i===0?T.SRGBColorSpace:T.NoColorSpace;
         tex.wrapS=tex.wrapT=T.RepeatWrapping;
-        tex.anisotropy=8;tex.repeat.set(roadHalf*2/3.5,1);
+        tex.anisotropy=i===2?4:8;tex.repeat.set(roadHalf*2/3.5,1);
         m[key]?.dispose();m[key]=tex;
       });
       m.normalScale.setScalar(.77);scanned.value=1;m.needsUpdate=true;
@@ -110,6 +117,7 @@ export function finishWanganRoad(road,roadHalf) {
   const lampColors=Array.from({length:9},()=>new T.Color(0));
   const sites=[];
   m.onBeforeCompile=shader=>{
+    skipUnlitPixels(shader);
     shader.uniforms.street={value:lampPositions};shader.uniforms.streetTint={value:lampColors};shader.uniforms.wet=wet;shader.uniforms.scanned=scanned;shader.uniforms.v62RoadWear=wear62;shader.uniforms.wanganLength63={value:lapLength};
     shader.vertexShader="attribute float curveTightness;varying vec2 vRoad; varying float vCurve;\n"+shader.vertexShader
       .replace("#include <begin_vertex>","#include <begin_vertex>\n vRoad=uv; vCurve=curveTightness;");
@@ -173,7 +181,7 @@ export function finishWanganRoad(road,roadHalf) {
         if(wet>.01){
           vec3 ray=reflect(-normalize(vViewPosition),normal);
           for(int i=0;i<9;i++){
-            vec3 delta=(viewMatrix*vec4(street[i],1.)).xyz+vViewPosition;
+            vec3 delta=street[i]+vViewPosition;
             vec3 err=normalize(delta)-ray;
             float smoothWater=.12+.48*dampPatch;
             float streak=exp(-dot(err.xz,err.xz)*131.-err.y*err.y*5.2);
@@ -192,7 +200,7 @@ export function finishWanganRoad(road,roadHalf) {
       if(o.name==="wangan-street-lamp"||o.name==="wangan-reflection-source")sites.push({position:o.position,color:o.userData.reflectColor||o.color?.clone().multiplyScalar(.82)||new T.Color(0xffffff)});
     });
     sites.sort((a,b)=>a.position.distanceToSquared(camera.position)-b.position.distanceToSquared(camera.position));
-    lampPositions.forEach((v,i)=>{if(sites[i]){v.copy(sites[i].position);lampColors[i].copy(sites[i].color);}else lampColors[i].setHex(0);});
+    lampPositions.forEach((v,i)=>{if(sites[i]){v.copy(sites[i].position).applyMatrix4(camera.matrixWorldInverse);lampColors[i].copy(sites[i].color);}else lampColors[i].setHex(0);});
     wet.value=scene.userData.wanganWetness??.86;syncPlanarRoad(scene,camera);
   };
 }

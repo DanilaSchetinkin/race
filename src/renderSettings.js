@@ -86,12 +86,39 @@ const profiles=Object.fromEntries(Object.entries(QUALITY).map(([name,q])=>[name,
 const saved=readSavedRenderQuality();
 const initial=globalThis.document?.getElementById?.("quality")
   ? renderPreference(saved) : resolveInitialQuality(saved,mobile);
-// Keep High opt-in: moving into that preset mid-lap would compile a
-// new set of lighting shaders and start a large texture transfer.
-const auto=adaptiveQuality(mobile?"low":"medium","medium");
+const auto=adaptiveQuality(mobile?"low":"medium",mobile?"medium":"high",{deferHigh:true});
+try{auto.setGoal(Number(globalThis.localStorage?.getItem("dk.autoGoal")));}catch{}
 let autoActive=initial==="auto";
 let currentQuality=autoActive?auto.tier:initial;
 let currentMap = "parking";
+// Keep the calibration separate from manual preferences. A heavy mountain
+// run should not permanently lower the preset in the parking garage.
+const profileKey=()=>`dk.auto.v1.${mobile?"touch":"desktop"}.${currentMap}.${auto.goal}`;
+function recallProfile(){
+  let name;
+  try{name=globalThis.localStorage?.getItem(profileKey());}catch{}
+  return ["low","medium","high"].includes(name)?name:(mobile?"low":"medium");
+}
+function saveProfile(){
+  try{globalThis.localStorage?.setItem(profileKey(),auto.tier);}catch{}
+}
+export function autoStatus(){
+  return {enabled:autoActive,goal:auto.goal,measurement:auto.measurement,pendingHigh:auto.pendingHigh};
+}
+export function changeAutoGoal(goal){
+  auto.setGoal(goal);
+  try{globalThis.localStorage?.setItem("dk.autoGoal",String(auto.goal));}catch{}
+}
+export function prepareAutoGarage(renderer,composer,bloom,scene,mapId){
+  if(!autoActive)return;
+  if(mapId){
+    currentMap=mapId;
+    auto.reset(recallProfile());
+  }else if(auto.enterGarage())saveProfile();
+  else return;
+  applyRendererQuality(renderer,composer,bloom);
+  applySceneQuality(scene);
+}
 let hdrAvailable=true;
 const composerRatios=new WeakMap();
 export function setRenderHDRSupported(supported){hdrAvailable=Boolean(supported);}
@@ -145,14 +172,17 @@ export function applyRendererQuality(renderer, composer, bloom) {
 export function updateAutoQuality(ms,renderer,composer,bloom,scene){
  if(!autoActive)return false;
  const scale=auto.scale;
- if(!auto.sample(ms)){
+ const previous=auto.measurement;
+ const changed=auto.sample(ms);
+ if(changed||(!previous&&auto.measurement))saveProfile();
+ if(!changed){
    if(scale===auto.scale)return false;
    applyRenderScale(renderer,composer);
    return true;
  }
  applyRendererQuality(renderer,composer,bloom);applySceneQuality(scene);return true;
 }
-export function qualityLabel(){return (autoActive?"Авто · ":"")+({low:"Low",medium:"Medium",high:"High"})[currentQuality];}
+export function qualityLabel(){return (autoActive?"Авто · ":"")+({low:"Низкое",medium:"Баланс",high:"Высокое"})[currentQuality];}
 export function applyMapLook(scene, renderer, bloom, mapId) {
   currentMap = MAP_LOOK[mapId] ? mapId : "parking";
   const look = MAP_LOOK[currentMap];
@@ -165,7 +195,7 @@ export function applyMapLook(scene, renderer, bloom, mapId) {
     scene.environmentIntensity=0;
   } else {
   // Keep the original urban reflection probe for the other maps.
-  if (!scene.userData.urbanEnvironment) scene.userData.urbanEnvironment = scene.environment;
+  if (!scene.userData.makeUrbanEnvironment && !scene.userData.urbanEnvironment) scene.userData.urbanEnvironment = scene.environment;
   if (currentMap === "touge") {
     if (!scene.userData.tougeEnvironment) scene.userData.tougeEnvironment = tougeReflection();
     scene.environment = scene.userData.tougeEnvironment;
@@ -175,6 +205,7 @@ export function applyMapLook(scene, renderer, bloom, mapId) {
     scene.environment=scene.userData.garageEnvironment;
     scene.environmentIntensity=.62;
   } else {
+    scene.userData.urbanEnvironment ??= scene.userData.makeUrbanEnvironment?.();
     scene.environment = scene.userData.urbanEnvironment;
     scene.environmentIntensity = .37;
   }

@@ -1,7 +1,8 @@
+import {cullStaticInstances,tightenStaticBounds} from "./staticVisibility.js";
 import { applyTougePbr } from "./tougeTextures.js";
 import * as T from "three";
 import {randomStream} from "./random.js";
-import {botanicalCluster} from "./vegetationAtlas.js";
+import {addForestBatch,botanicalCluster} from "./vegetationAtlas.js";
 import {addWoodlandDepth,addForestTransitions,deadwoodEndMap,natureExcluded} from "./natureScenery.js";
 
 const tau = Math.PI*2;
@@ -28,7 +29,8 @@ function parts(scene, geo, material, name, cell=0, floorFade=0) {
     if(!transforms.length) return;
     const groups=new Map();
     transforms.forEach((m,i)=>{
-      const p=m.elements, key=cell?`${Math.floor(p[12]/cell)},${Math.floor(p[14]/cell)}`:"all";
+      // Only multi-material deadwood needs separate meshes per sector.
+      const p=m.elements, key=cell&&Array.isArray(material)?`${Math.floor(p[12]/cell)},${Math.floor(p[14]/cell)}`:"all";
       if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);
     });
     let first=null;
@@ -36,21 +38,17 @@ function parts(scene, geo, material, name, cell=0, floorFade=0) {
       const mesh=new T.InstancedMesh(geo,material,ids.length);
       mesh.name=first?`${name} · ${key}`:name;
       ids.forEach((i,j)=>{mesh.setMatrixAt(j,transforms[i]);mesh.setColorAt(j,colors[i])});
-      if(cell){mesh.computeBoundingSphere();if(geo.userData.botanicalSway)mesh.boundingSphere.radius+=.21;mesh.receiveShadow=true;}
-      // Secondary crown sheets already fade to zero after 74m in the
-      // shader. Skip submitting their indices when even the nearest edge
-      // of this cell lies beyond that range; primary sheets never change.
-      if(geo.userData.primaryIndexCount){
-        mesh.onBeforeRender=(_,world,camera)=>{
-          const sphere=mesh.boundingSphere;
-          const distant=sphere&&camera.position.distanceTo(sphere.center)-sphere.radius>=74*(world.userData.mobileDecorationScale??1);
-          geo.setDrawRange(0,distant?geo.userData.primaryIndexCount:Infinity);
-        };
-        // Geometry is shared by sectors; reset before another pass or cell.
-        mesh.onAfterRender=()=>geo.setDrawRange(0,Infinity);
+      if(cell)mesh.receiveShadow=true;
+      if(cell&&!floorFade&&!Array.isArray(material)){
+        addForestBatch(scene,mesh,cell);
+      }else{
+        scene.add(mesh);
+        if(floorFade){
+          mesh.userData.roadReflectionDetail=true;
+          cullStaticInstances(scene,mesh,{cell:8,fade:floorFade});
+        }
       }
-      if(floorFade)registerFloorCell(scene,mesh,floorFade);
-      scene.add(mesh);if(!first)first=mesh;
+      if(!first)first=mesh;
     }
     return first;
   }
@@ -89,7 +87,7 @@ export function plantTrees(scene, spots) {
   const bark=barkMaps();
   const woodMat=new T.MeshStandardMaterial({map:bark,bumpMap:bark,bumpScale:.075,roughness:.91});
   applyTougePbr(woodMat,"bark",1);
-  const wood=parts(scene,new T.CylinderGeometry(.64,1,1,6,1,true),woodMat,"Trunks and branches",36);
+  const wood=parts(scene,new T.CylinderGeometry(.64,1,1,6,1,true),woodMat,"Trunks and branches",12);
   // Single connected, tapered trunk meshes. No repeated gaps between stacked
   // cylinders: bark UV runs from flared root base to the narrow crown leader.
   const boles=new Map();
@@ -172,7 +170,7 @@ export function plantTrees(scene, spots) {
     const variant=rand()<.5?0:1,key=species+":"+variant+":"+close;
     if(!batches.has(key)){
       const name=species==="cedar"&&variant===0&&close?"Canopies":`Botanical crown · ${species} ${variant} ${close?"near":"far"}`;
-      batches.set(key,parts(scene,...botanicalCluster(species,variant,close),name,44));
+      batches.set(key,parts(scene,...botanicalCluster(species,variant,close),name,12));
     }
     const e=new T.Euler(pitch,heading,(rand()-.5)*.45,"YXZ");
     batches.get(key).add(center,extent,e,shade);
@@ -291,6 +289,7 @@ export function plantTrees(scene, spots) {
   for(const [key,b] of boles){
     const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(b.positions,3));g.setAttribute("uv",new T.Float32BufferAttribute(b.uv,2));g.setAttribute("color",new T.Float32BufferAttribute(b.colors,3));g.setIndex(b.index);g.computeVertexNormals();
     const mesh=new T.Mesh(g,boleMat);mesh.name=`Continuous timber · ${key}`;mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
+    tightenStaticBounds(mesh);
   }
   for(const batch of batches.values()){const mesh=batch.build();if(mesh)mesh.receiveShadow=true;}
 }
@@ -338,33 +337,6 @@ function floorGeometry(kind, seed) {
     }
   }
   const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(p,3));g.setAttribute("color",new T.Float32BufferAttribute(c,3));g.computeVertexNormals();return g;
-}
-const floorVisibility=new WeakMap();
-function registerFloorCell(scene,mesh,limit){
-  let state=floorVisibility.get(scene);
-  if(!state){
-    state={cells:[],stack:[]};floorVisibility.set(scene,state);
-    const before=scene.onBeforeRender,after=scene.onAfterRender;
-    scene.onBeforeRender=function(renderer,world,camera,target){
-      before.call(this,renderer,world,camera,target);
-      const hidden=[];
-      // The game reuses one Scene when changing maps; release detached cells.
-      state.cells=state.cells.filter(({mesh})=>mesh.parent===scene);
-      for(const {mesh,limit} of state.cells){
-        if(!mesh.visible||!mesh.boundingSphere)continue;
-        const b=mesh.boundingSphere;
-        if(camera.position.distanceTo(b.center)-b.radius>=limit*(world.userData.mobileDecorationScale??1)){
-          mesh.visible=false;hidden.push(mesh);
-        }
-      }
-      state.stack.push(hidden);
-    };
-    scene.onAfterRender=function(renderer,world,camera){
-      for(const mesh of state.stack.pop()||[])mesh.visible=true;
-      after.call(this,renderer,world,camera);
-    };
-  }
-  state.cells.push({mesh,limit});
 }
 // Grass blades and tiny leaf litter gradually vanish at sub-pixel scale.
 // An ordered threshold in world space avoids glittering random temporal

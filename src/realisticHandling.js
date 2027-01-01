@@ -169,8 +169,17 @@ function transferSteering(s,dt,steer,limit,slip,long,lat,lock,hand){
     s.rackKeyTime=0;
     if(!s.rackTime)s.rackSide=0;
   }
+  // With the key released the rack used to snap back to centre even if
+  // the rear was still rotating out. Look a short distance ahead in slip,
+  // so a stable arc and a slide already unwinding need no correction.
+  const outward=Math.sign(slip)*s.rackRate;
+  const projected=Math.abs(slip)+.24*clamp(outward,0,1.5);
+  const catchWeight=available
+    ? (1-smooth(0,.15,Math.abs(steer)))*smooth(.50,.73,projected)*
+      smooth(-.25,.04,outward)*smooth(5,10,long)*(1-smooth(.97,1.12,Math.abs(slip)))
+    : 0;
   let target=normal;
-  if(s.rackTime>0){
+  if(s.rackTime>0 || catchWeight>0){
     // Align the front wheels with their travel using a small offset for
     // rear scrub. Dampen rapid changes of sideslip as the new arc loads.
     const half=s.spec.drive.wheelbase*.5;
@@ -179,9 +188,9 @@ function transferSteering(s,dt,steer,limit,slip,long,lat,lock,hand){
     const base=front-rack.recovery*Math.tanh(7*rear);
     const intent=steer*mix(.25,rack.rate,smooth(.07,.22,s.rackKeyTime))*(1-.88*smooth(.12,.58,slip*Math.sign(steer)));
     const demand=base+.38*(intent-s.rackRate);
-    target=mix(normal,clamp(demand,-travel,travel),smooth(0,.42,s.rackTime));
+    target=mix(normal,clamp(demand,-travel,travel),Math.max(catchWeight,smooth(0,.42,s.rackTime)));
   }
-  s.wheelAngle=mix(s.wheelAngle,target,1-Math.exp(-(s.rackTime>0?22:11)*dt));
+  s.wheelAngle=mix(s.wheelAngle,target,1-Math.exp(-(s.rackTime>0?22:11+11*catchWeight)*dt));
   s.steerVisual=s.wheelAngle/travel;
 }
 

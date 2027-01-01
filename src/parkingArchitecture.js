@@ -1,3 +1,6 @@
+import {skipUnlitPixels} from "./localLighting.js";
+import {panelBatch} from "./textureAtlas.js";
+import {cullStaticInstances} from "./staticVisibility.js";
 import {makeWearUniform, roadWearGLSL} from './pbrWearV62.js';
 import * as T from "three";
 import { randomStream } from "./random.js";
@@ -25,6 +28,31 @@ function concreteGrain(){
   return tex;
 }
 
+// Bake the stationary ceiling bounce over one repeating 12 m bay. R and
+// G hold the two deck layouts. The 1/8 m grid hits every light centre
+// and midpoint exactly. Keep the CPU data across visits, not the GPU map.
+let deckLightData;
+export function bakeDeckLighting(){
+  const width=96,height=625;
+  if(!deckLightData){
+    const data=new Uint16Array(width*height*2);
+    const rows=[[-36,-14,10,34],[-34,-10,16,34]];
+    const across=Array.from({length:width},(_,x)=>Math.exp(-((x/8-6)**2)/46));
+    for(let y=0;y<height;y++)for(let level=0;level<2;level++){
+      const z=y/8-39, dz=Math.min(...rows[level].map(row=>Math.abs(z-row)));
+      const along=Math.exp(-dz*dz/60);
+      for(let x=0;x<width;x++)data[(y*width+x)*2+level]=T.DataUtils.toHalfFloat(across[x]*along);
+    }
+    deckLightData=data;
+  }
+  const map=new T.DataTexture(deckLightData,width,height,T.RGFormat,T.HalfFloatType);
+  map.name="Parking · indirect light";
+  map.wrapS=T.RepeatWrapping;
+  map.minFilter=map.magFilter=T.LinearFilter;
+  map.needsUpdate=true;
+  return map;
+}
+
 export function parkingConcreteSets(scene){
   // User's archive remains offline-capable: the three generated seamless
   // maps are shipped inside the game and reused on all the concrete.
@@ -48,6 +76,7 @@ export function parkingConcreteSets(scene){
     };
     scene.userData.parkingMaterials=concrete;
     rough=loader.load(dir+"concrete-roughness.jpg");
+    rough.format=T.RGFormat;
     tex.colorSpace=T.SRGBColorSpace;
     for(const t of [tex,normal,rough]){t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;}
   }else{
@@ -60,17 +89,22 @@ export function parkingConcreteSets(scene){
     concrete.push(m);
     return m;
   }
+  const deckLighting=bakeDeckLighting();
   function floor(color,road=false){
     const m=material(color,{roughness:.74,metalness:.012,normalScale:new T.Vector2(.36,.36)});
+    // collectResources discovers shared textures via material properties.
+    m.deckLighting=deckLighting;
     const wear62=makeWearUniform(m,"road-wear.png");
     m.onBeforeCompile=shader=>{
+      skipUnlitPixels(shader);
       shader.uniforms.v62RoadWear=wear62;
+      shader.uniforms.deckLighting={value:deckLighting};
       // Fine sealed joints and directional tire wear follow actual world-space
       // concrete. A weak static irradiance term accounts for reflected light
       // from the unshadowed ceiling battens (not extra expensive dynamic lights).
       shader.vertexShader="varying vec3 vParkingWorld; varying float vParkingUp;\n"+shader.vertexShader
         .replace("#include <begin_vertex>","#include <begin_vertex>\nvParkingWorld=(modelMatrix*vec4(transformed,1.)).xyz; vParkingUp=normal.y;");
-      shader.fragmentShader=roadWearGLSL+"varying vec3 vParkingWorld; varying float vParkingUp;\n"+shader.fragmentShader;
+      shader.fragmentShader=roadWearGLSL+"uniform sampler2D deckLighting; varying vec3 vParkingWorld; varying float vParkingUp;\n"+shader.fragmentShader;
       if(road){
         shader.vertexShader="attribute vec2 parkingLane; varying vec2 vParkingLane;\n"+shader.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvParkingLane=parkingLane;");
         shader.fragmentShader="varying vec2 vParkingLane;\n"+shader.fragmentShader;
@@ -100,12 +134,10 @@ export function parkingConcreteSets(scene){
         normal=roadWearNormal62(-vViewPosition,normal,-wear62.r);
       `).replace("#include <opaque_fragment>",`
         float level=floor((vParkingWorld.y+.1)/6.);
-        float dx=mod(vParkingWorld.x+84.,12.)-6.;
         float rz=vParkingWorld.z;
-        float dz=level<.5?
-          min(min(abs(rz+36.),abs(rz+14.)),min(abs(rz-10.),abs(rz-34.))):
-          min(min(abs(rz+34.),abs(rz+10.)),min(abs(rz-16.),abs(rz-34.)));
-        float parkingIrradiance=exp(-(dx*dx/46.+dz*dz/60.));
+        vec2 deckUV=(vec2(vParkingWorld.x,rz+39.)*8.+.5)/vec2(96.,625.);
+        vec2 decks=texture2D(deckLighting,deckUV).rg;
+        float parkingIrradiance=level<.5?decks.r:decks.g;
         float within=step(abs(vParkingWorld.x),83.)*step(abs(rz),39.);
         float bounce=parkingIrradiance*within*step(level,1.5)*(max(0.,vParkingUp)+.21*max(0.,-vParkingUp));
         outgoingLight+=diffuseColor.rgb*vec3(.071,.083,.100)*bounce;
@@ -141,6 +173,7 @@ function batch(scene,geometry,material,name,cast=false){
     const mesh=new T.InstancedMesh(geometry,material,mats.length);
     mats.forEach((m,i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,tints[i]);});
     mesh.receiveShadow=true;mesh.castShadow=cast;mesh.name=name;mesh.computeBoundingSphere();scene.add(mesh);
+    cullStaticInstances(scene,mesh);
   }
   return {add,link,flush};
 }
@@ -154,10 +187,6 @@ function texture(label,subtitle,kind="nav"){
   ctx.font='bold 32px Arial,sans-serif';ctx.fillText(subtitle,256,180,460);
   return configureCanvasTexture(new T.CanvasTexture(c),1,1);
 }
-function sign(scene,map,x,y,z,yaw,w=2.2,h=.9,emission=.14){
-  const mat=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:emission,roughness:.65,side:T.DoubleSide});
-  const m=new T.Mesh(new T.PlaneGeometry(w,h),mat);m.position.set(x,y,z);m.rotation.y=yaw;m.name="garage signage";scene.add(m);
-}
 function flatDecal(scene,map,x,y,z,w,h,rotation=0,opacity=.56){
   const mat=new T.MeshBasicMaterial({map,transparent:true,opacity,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
   const mesh=new T.Mesh(new T.PlaneGeometry(w,h),mat);
@@ -168,6 +197,7 @@ function flatDecal(scene,map,x,y,z,w,h,rotation=0,opacity=.56){
 // Interior finishes are mounted on existing structure, or lie on the slab.
 // Additional bulky objects only exist outside the wall collision envelope.
 export function addParkingArchitecture(scene,samples,columns,sets){
+  const panels=panelBatch(scene,"garage signage",{double:true,receive:false});
   const rand=randomStream(154788);
   const metal=batch(scene,new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({color:0xbac0b9,metalness:.42,roughness:.55}),"ceiling service rails and supports");
   const pipes=batch(scene,new T.CylinderGeometry(1,1,1,10),new T.MeshStandardMaterial({color:0xffffff,metalness:.28,roughness:.58}),"sprinkler and electrical conduits");
@@ -249,12 +279,12 @@ export function addParkingArchitecture(scene,samples,columns,sets){
       // Suspended clearance signage, no supporting posts on playable floor.
       for(const [x,z,yaw] of [[-60,-34,Math.PI/2],[36,-34,-Math.PI/2],[0,34,Math.PI/2]]){
         if(!clearFloor(f+1,x,z,2,.75))continue;
-        sign(scene,clearance,x,y+4.6,z,yaw,2.5,.57);
+        panels.add(clearance,x,y+4.6,z,yaw,2.5,.57);
       }
     }
-    sign(scene,exit,-88.5,y+2.2,0,Math.PI/2,1.4,.48,.65);
-    sign(scene,stairs,88.5,y+2.2,0,-Math.PI/2,1.4,.55);
-    sign(scene,noEntry,-17,y+2.0,-45.75,0,1.52,.62);
+    panels.add(exit,-88.5,y+2.2,0,Math.PI/2,1.4,.48,.65);
+    panels.add(stairs,88.5,y+2.2,0,-Math.PI/2,1.4,.55);
+    panels.add(noEntry,-17,y+2.0,-45.75,0,1.52,.62);
     // Service-door panels and fire boxes stay within the existing wall edge.
     for(const side of [-1,1]){
       const z=side*(GARAGE_D*.5+.42);
@@ -285,6 +315,7 @@ export function addParkingArchitecture(scene,samples,columns,sets){
 
   // The actual city blocks and street traffic are created by parkingCity.js.
   // Keep the facade structure on the garage itself only.
+  panels.flush();
   for(const group of [metal,pipes,slabTrim,black,accent,louvers,drain,grate,exterior,windowFrame,windowLamps])group.flush();
 }
 
@@ -295,14 +326,6 @@ export function addParkingBays(scene,samples,columns){
   const paint=batch(scene,new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({roughness:.7,metalness:.015}),"parking bay outlines and stencils");
   const stops=batch(scene,new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({color:0xc2b26c,roughness:.86}),"painted stops");
   const rand=randomStream(771), labels=[];
-  // A single instanced, alpha-tested texture atlas replaces thousands of
-  // separate digit strokes. Real stencil numerals remain readable up close.
-  const atlas=makeCanvas(2048),ctx=atlas.getContext("2d");
-  atlas.height=2048;
-  ctx.font="bold 44px Arial";ctx.textAlign="center";ctx.textBaseline="middle";
-  ctx.fillStyle="#b9bbaf";
-  for(let i=0;i<1024;i++)ctx.fillText(String(i).padStart(3,"0"),(i%32)*64+32,Math.floor(i/32)*64+33,58);
-  const map=configureCanvasTexture(new T.CanvasTexture(atlas),1,1);
   const number=(num,x,y,z,facing)=>labels.push([num,x,y,z,facing]);
   function row(f,z,x0,x1,facing,startNo){
     const y=f*FLOOR_H;
@@ -329,18 +352,34 @@ export function addParkingBays(scene,samples,columns){
   }
   paint.flush();stops.flush();
   if(labels.length){
+    // Store only actual bay numbers at the original 64 px cell resolution.
+    // The paint is a constant colour, so a single coverage channel suffices.
+    const slots=new Map();
+    for(const [number] of labels)if(!slots.has(number))slots.set(number,slots.size);
+    const cols=Math.ceil(Math.sqrt(slots.size)),rows=Math.ceil(slots.size/cols);
+    const atlas=makeCanvas(cols*64);
+    atlas.height=rows*64;
+    const ctx=atlas.getContext("2d");
+    ctx.fillStyle="#000";ctx.fillRect(0,0,atlas.width,atlas.height);
+    ctx.font="bold 44px Arial";ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillStyle="#fff";
+    for(const [num,slot] of slots)ctx.fillText(String(num).padStart(3,"0"),(slot%cols)*64+32,Math.floor(slot/cols)*64+33,58);
+    const map=configureCanvasTexture(new T.CanvasTexture(atlas),1,1,false);
+    map.format=T.RedFormat;
     const geometry=new T.PlaneGeometry(.94,.94);
     const uvOffsets=new Float32Array(labels.length*2),obj=new T.Object3D();
     geometry.setAttribute("instanceAtlas",new T.InstancedBufferAttribute(uvOffsets,2));
-    const mat=new T.MeshStandardMaterial({map,alphaTest:.45,roughness:.7,side:T.DoubleSide});
+    const mat=new T.MeshStandardMaterial({map,color:0xb9bbaf,alphaTest:.45,roughness:.7,side:T.DoubleSide});
     mat.onBeforeCompile=shader=>{
-      shader.vertexShader="attribute vec2 instanceAtlas;\n"+shader.vertexShader.replace("#include <uv_vertex>","#include <uv_vertex>\nvMapUv=(vMapUv+instanceAtlas)/vec2(32.,32.);");
+      shader.vertexShader="attribute vec2 instanceAtlas;\n"+shader.vertexShader.replace("#include <uv_vertex>","#include <uv_vertex>\nvMapUv=(vMapUv+instanceAtlas)/vec2("+cols+".,"+rows+".);");
+      shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>","diffuseColor.a*=texture2D(map,vMapUv).r;");
     };
-    mat.customProgramCacheKey=()=>"garage-number-atlas";
+    mat.customProgramCacheKey=()=>"garage-number-mask-"+cols+"x"+rows;
     const text=new T.InstancedMesh(geometry,mat,labels.length);
     labels.forEach(([num,x,y,z,facing],i)=>{
-      uvOffsets[2*i]=num%32;
-      uvOffsets[2*i+1]=31-Math.floor(num/32);
+      const slot=slots.get(num);
+      uvOffsets[2*i]=slot%cols;
+      uvOffsets[2*i+1]=rows-1-Math.floor(slot/cols);
       obj.position.set(x,y+.003,z);obj.rotation.set(-Math.PI/2,0,facing===1?0:Math.PI);
       obj.updateMatrix();text.setMatrixAt(i,obj.matrix);
     });

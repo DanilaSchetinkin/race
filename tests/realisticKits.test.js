@@ -124,6 +124,28 @@ for(const car of ACTIVE_CARS){
   });
 }
 
+test("assisted release catches rising slip at speed without reversing the slide",()=>{
+  for(const car of ACTIVE_CARS)for(const wet of [false,true])for(const dir of [-1,1]){
+    for(const fps of [30,60,144]){
+      const s=createVehicleState(car,{x:0,z:0,yaw:0});
+      const input={handling:"realistic",transferAssist:true,tune:chassisKit(car.id,"drift"),wet,throttle:1,steer:0};
+      const track={...road,kind:"touge"};
+      const step=()=>stepVehicle(s,input,1/fps,track);
+      for(let i=0;i<fps*10&&s.speed*3.6<100;i++)step();
+      assert.ok(s.speed*3.6>=100);
+      input.steer=dir;
+      for(let i=0;i<fps;i++)step();
+      assert.ok(dir*deg(s.slip)>10);
+      input.steer=0;
+      for(let i=0;i<fps*2;i++){
+        step();
+        assert.ok(dir*deg(s.slip)>0&&dir*deg(s.slip)<52,car.id+" release "+deg(s.slip));
+        assert.ok(Math.abs(deg(s.wheelAngle))<=steeringSetup(car.id).lock+.01);
+      }
+    }
+  }
+});
+
 test("a tap trims the angle and handbrake or reset releases the steering assistance",()=>{
   const car=ACTIVE_CARS.find(c=>c.id==="kaze");
   const {s,hold}=startSlide(car);

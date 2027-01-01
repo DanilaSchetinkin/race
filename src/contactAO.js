@@ -1,3 +1,4 @@
+import {volumeResolveGLSL} from "./volumetricLight.js";
 import * as T from 'three';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
@@ -13,7 +14,7 @@ export function attachComposerDepth(composer) {
     target.depthTexture = depth;
   }
 }
-export function createContactAO(camera) {
+export function createContactAO(camera,volume=null) {
   const pass = new ShaderPass({
     name:'ContactAOAndRoadReflection',
     uniforms:{tDiffuse:{value:null}, tDepth:{value:null}, resolution:{value:new T.Vector2(1,1)},
@@ -23,10 +24,16 @@ export function createContactAO(camera) {
       roadPoints:{value:Array.from({length:9},()=>new T.Vector4())}},
     vertexShader:`varying vec2 vUV;
       void main(){vUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform sampler2D tDiffuse,tDepth;
-      uniform vec2 resolution;uniform mat4 inverseProjection,projection,cameraWorld;uniform float focal,intensity;uniform int aoTaps,reflectionSteps;
-      uniform vec3 roadCenter;uniform vec2 roadTangent,roadNormal;uniform float roadHalf,grade,reflectionWet;uniform vec4 roadPoints[9];varying vec2 vUV;
+    fragmentShader:`uniform sampler2D tDiffuse;
+      #ifdef RESOLVE_VOLUME
+        ${volumeResolveGLSL}
+      #else
+        uniform sampler2D tDepth;uniform mat4 cameraWorld;varying vec2 vUV;
+      #endif
+      uniform vec2 resolution;uniform mat4 inverseProjection,projection;uniform float focal,intensity;uniform int aoTaps,reflectionSteps;
+      uniform vec3 roadCenter;uniform vec2 roadTangent,roadNormal;uniform float roadHalf,grade,reflectionWet;uniform vec4 roadPoints[9];
       vec3 viewPosition(vec2 uv,float z){vec4 p=inverseProjection*vec4(uv*2.-1.,z*2.-1.,1.);return p.xyz/p.w;}
+      #ifndef RESOLVE_VOLUME
       vec3 worldPosition(vec3 p){return (cameraWorld*vec4(p,1.)).xyz;}
       // Piecewise interpolated road ribbons follow elevation and the actual
       // bend, not one tangent strip that slides across the hairpin with us.
@@ -96,8 +103,21 @@ export function createContactAO(camera) {
         }
         return base;
       }
+      #endif
+      vec2 contactSample(vec2 offset,vec3 p,vec3 n,float radius){
+        vec2 uv=clamp(vUV+offset,vec2(.001),vec2(.999));
+        float depth=texture2D(tDepth,uv).r;
+        vec3 v=viewPosition(uv,depth)-p;
+        float len=length(v);
+        float w=(1.-smoothstep(radius*.18,radius,len))*step(.012,len)*(1.-step(.99998,depth));
+        return vec2(max(0.,dot(n,v)/max(.001,len)-.13)*w,w);
+      }
       void main(){vec4 color=texture2D(tDiffuse,vUV);float depth=texture2D(tDepth,vUV).r;
         vec3 p=viewPosition(vUV,depth);vec3 dx=dFdx(p),dy=dFdy(p);
+        #ifdef RESOLVE_VOLUME
+          vec4 haze=resolveVolume(depth>=.999999?300.:min(300.,length(p)));
+          color.rgb=color.rgb*(1.-haze.a)+haze.rgb;
+        #endif
         if(depth>=.99998){gl_FragColor=color;return;}float distance=-p.z;
         if(distance>65.||distance<.09){gl_FragColor=color;return;}
         // Silhouette derivatives may span a distant object. Reconstruct the
@@ -113,28 +133,42 @@ export function createContactAO(camera) {
         n/=nn;if(dot(n,-p)<0.)n=-n;
         float radius=mix(.19,.62,smoothstep(1.,25.,distance));
         float pixels=clamp(focal*radius*resolution.y*.5/distance,2.,18.);
-        float occ=0.;float weight=0.;
-        for(int i=0;i<8;i++){
-          if(i>=aoTaps)break;float a=float(i)*6.28318530718/float(aoTaps);float r=aoTaps==4?.84:(mod(float(i),2.)<.5?.6:1.);
-          vec2 uv=clamp(vUV+vec2(cos(a),sin(a))*r*pixels/resolution,vec2(.001),vec2(.999));
-          float d=texture2D(tDepth,uv).r;if(d>=.99998)continue;
-          vec3 q=viewPosition(uv,d);vec3 v=q-p;float l=length(v);
-          if(l<.012||l>radius*1.25)continue;
-          float w=1.-smoothstep(radius*.18,radius,l);
-          float face=max(0.,dot(n,v/l)-.13);
-          occ+=face*w;weight+=w;
+        // Four cardinal taps on Medium. High adds the four diagonals.
+        // Fixed offsets avoid a variable loop and per-pixel sin/cos.
+        vec2 stepUV=pixels/resolution;
+        vec2 axis=stepUV*(aoTaps==4?.84:.6);
+        vec2 sum=contactSample(vec2(axis.x,0.),p,n,radius)+contactSample(vec2(-axis.x,0.),p,n,radius)
+                +contactSample(vec2(0.,axis.y),p,n,radius)+contactSample(vec2(0.,-axis.y),p,n,radius);
+        if(aoTaps==8){
+          vec2 d=stepUV*.70710678;
+          sum+=contactSample(d,p,n,radius)+contactSample(-d,p,n,radius)
+              +contactSample(vec2(d.x,-d.y),p,n,radius)+contactSample(vec2(-d.x,d.y),p,n,radius);
         }
-        float contact=clamp(occ/max(float(aoTaps)*.375,weight)*intensity*3.0,0.,.26)*(1.-smoothstep(27.,65.,distance));
+        float contact=clamp(sum.x/max(float(aoTaps)*.375,sum.y)*intensity*3.0,0.,.26)*(1.-smoothstep(27.,65.,distance));
         vec3 rgb=color.rgb*(1.-contact);
+        #ifndef RESOLVE_VOLUME
         if(reflectionWet>.01&&distance<38.){
           float mask=roadMask(p,n);
           if(mask>.025)rgb=roadReflection(p,n,rgb,mask);
         }
+        #endif
         gl_FragColor=vec4(rgb,color.a);
       }`
   });
   pass.material.depthTest=false;pass.material.depthWrite=false;
   const render=pass.render.bind(pass);
+  const regular=pass.material;
+  let combined;
+  if(volume){
+    // The volume and contact passes must be adjacent in EffectComposer.
+    volume.canDeferResolve=()=>pass.enabled&&pass.uniforms.reflectionWet.value<=.01;
+    combined=new T.ShaderMaterial({
+      name:"VolumeAndContacts",defines:{RESOLVE_VOLUME:1},
+      uniforms:{...volume.resolve.uniforms,...pass.uniforms},
+      vertexShader:regular.vertexShader,fragmentShader:regular.fragmentShader,
+      depthTest:false,depthWrite:false
+    });
+  }
   const fallbackDepth=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1,T.RGBAFormat);
   fallbackDepth.minFilter=fallbackDepth.magFilter=T.NearestFilter;fallbackDepth.needsUpdate=true;
   pass.render=function(renderer,write,read,dt,mask){
@@ -145,7 +179,15 @@ export function createContactAO(camera) {
     this.uniforms.projection.value.copy(camera.projectionMatrix);
     this.uniforms.cameraWorld.value.copy(camera.matrixWorld);
     this.uniforms.focal.value=camera.projectionMatrix.elements[5];
-    render(renderer,write,read,dt,mask);
+    const fused=volume?.enabled&&volume.deferredRead===read;
+    if(fused)this.material=combined;
+    try{render(renderer,write,read,dt,mask);}
+    finally{this.material=regular;}
+  };
+  const dispose=pass.dispose.bind(pass);
+  pass.dispose=()=>{
+    if(volume)volume.canDeferResolve=null;
+    fallbackDepth.dispose();combined?.dispose();dispose();
   };
   pass.setSize=(w,h)=>pass.uniforms.resolution.value.set(w,h);
   pass.setQuality=name=>{pass.v7High=name==="high";const high=name==="high";pass.uniforms.aoTaps.value=high?8:4;pass.uniforms.reflectionSteps.value=high?16:8;pass.uniforms.intensity.value=high?.18:.14;};

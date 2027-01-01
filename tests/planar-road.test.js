@@ -1,8 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {cullStaticInstances} from '../src/staticVisibility.js';
+import {bakeDeckLighting} from '../src/parkingArchitecture.js';
 import {planarBudget,localRoadPlane,reflectedCamera,roadPlanarUniforms,syncPlanarRoad,injectPlanarRoad,createPlanarRoadReflection} from '../src/planarRoad.js';
 const v=(x,y,z)=>new T.Vector3(x,y,z);
+test('parking bounce matches the two ceiling layouts at light centres and between bays',()=>{
+ const tex=bakeDeckLighting(),{width,height,data}=tex.image;
+ assert.equal(tex.wrapS,T.RepeatWrapping);
+ const read=(x,z,c)=>T.DataUtils.fromHalfFloat(data[2*(z*width+x%width)+c]);
+ for(const [c,lights] of [[-36,-14,10,34],[-34,-10,16,34]].entries()){
+   for(let x=0;x<width;x+=3)for(let z=0;z<height-1;z+=2){
+     const dx=(x+.5)/8-6,dz=Math.min(...lights.map(l=>Math.abs((z+.5)/8-39-l)));
+     const sample=(read(x,z,c)+read(x+1,z,c)+read(x,z+1,c)+read(x+1,z+1,c))/4;
+     assert.ok(Math.abs(sample-Math.exp(-dx*dx/46-dz*dz/60))<.001);
+   }
+ }
+ tex.dispose();
+});
 test('planar reflection budgets are capped in portrait and landscape and low mobile refresh is intentionally limited',()=>{
  for(const a of [.45,1.77,3])for(const q of ['low','medium','high']){
    const p=planarBudget(q,a,true),d=planarBudget(q,a,false);
@@ -67,6 +82,43 @@ function fixture(){
  nearest:(x,z,y)=>({index:0,dist:Math.abs(x),sample:{point:v(0,0,z)}})};
  return {scene,road,cam,renderer,world,get count(){return count}};
 }
+test('fine overlays are skipped only while drawing the small reflection',()=>{
+ const f=fixture(),capture=createPlanarRoadReflection(f.renderer,f.scene,false);
+ const overlay=new T.Object3D(),hidden=new T.Object3D(),main=new T.Object3D();
+ overlay.userData.roadReflectionDetail=hidden.userData.roadReflectionDetail=true;
+ hidden.visible=false;f.scene.add(overlay,hidden,main);
+ const draws=[];
+ f.renderer.render=()=>draws.push([overlay.visible,hidden.visible,main.visible]);
+ for(const [t,quality] of [[10,"medium"],[300,"high"],[600,"medium"]]){
+   capture(f.world,{x:0,y:0,z:0},f.cam,t,quality,1);
+   assert.ok(overlay.visible && !hidden.visible && main.visible);
+ }
+ assert.deepEqual(draws,[[false,false,true],[true,false,true],[false,false,true]]);
+ capture.dispose();
+});
+test('only the small road capture drops distant fine detail, including after changing quality',()=>{
+ const f=fixture(),capture=createPlanarRoadReflection(f.renderer,f.scene,false);
+ const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial(),2);
+ mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(0,1,1));
+ mesh.setMatrixAt(1,new T.Matrix4().makeTranslation(0,7,30));
+ f.scene.add(mesh);
+ cullStaticInstances(f.scene,mesh,{cell:8,reflectionDistance:14});
+ const draw=camera=>{
+   f.scene.onBeforeRender(f.renderer,f.scene,camera);
+   const count=mesh.count;
+   f.scene.onAfterRender(f.renderer,f.scene,camera);
+   return count;
+ };
+ let reflected;
+ f.renderer.render=(_,camera)=>{reflected=draw(camera);};
+ const state={x:0,y:0,z:0};
+ capture(f.world,state,f.cam,10,"medium",1);
+ assert.equal(reflected,1);
+ assert.equal(draw(f.cam),2);
+ capture(f.world,state,f.cam,300,"high",1);
+ assert.equal(reflected,2);
+ capture.dispose();
+});
 test('controller captures at most once per 500ms on mobile, restores state, and skips dry/parking',()=>{
  const f=fixture(),capture=createPlanarRoadReflection(f.renderer,f.scene,true),s={x:0,y:0,z:0};
  assert.equal(capture(f.world,s,f.cam,0,'low',0),0);assert.equal(f.count,0);
@@ -86,4 +138,20 @@ test('failed reflection render is reversible, leaves road and shadow flags intac
  assert.equal(f.road.visible,true);assert.equal(f.renderer.xr.enabled,true);assert.equal(f.renderer.shadowMap.needsUpdate,true);
  assert.equal(warnings,1);assert.equal(capture.stats().captures,0);
  }finally{console.warn=warn;capture.dispose();}
+});
+
+test('medium reuses a stationary reflection but refreshes on camera movement or a nearby driver',()=>{
+ const f=fixture(),capture=createPlanarRoadReflection(f.renderer,f.scene,false),s={x:0,y:0,z:0};
+ const render=t=>capture(f.world,s,f.cam,t,'medium',1);
+ render(0);render(130);
+ assert.equal(f.count,1);
+ f.cam.position.x+=.1;
+ render(150);
+ assert.equal(f.count,2);
+ render(290);
+ assert.equal(f.count,2);
+ const remote=new T.Group();remote.userData.remote=true;f.scene.add(remote);
+ render(310);
+ assert.equal(f.count,3);
+ capture.dispose();
 });

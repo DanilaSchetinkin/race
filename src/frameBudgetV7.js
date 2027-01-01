@@ -1,3 +1,9 @@
+// After a long stall the last input cannot stand in for every missed
+// decision. Bound solo catch-up while leaving the clock and LAN untouched.
+export function driveStepDuration(frameSeconds,online){
+  return online ? frameSeconds : Math.min(frameSeconds,1/12);
+}
+
 // At most one expensive auxiliary camera per displayed frame. Demand from
 // the previous frame rotates priority, so a slow machine cannot starve the
 // puddle or a side mirror behind an always-due rear mirror.

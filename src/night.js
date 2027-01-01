@@ -14,7 +14,7 @@ export function addNightSky(scene, yaw, kind="touge") {
   }));
   sky.rotation.y=yaw+Math.PI/2;
   sky.frustumCulled=false;
-  sky.renderOrder=-100;
+  sky.renderOrder=100; // Let opaque scenery reject covered sky pixels.
   sky.onBeforeRender=(_,__,cam)=>{
     sky.position.copy(cam.position);
     sky.updateMatrixWorld();

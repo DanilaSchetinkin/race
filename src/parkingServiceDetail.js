@@ -1,3 +1,5 @@
+import {panelBatch} from "./textureAtlas.js";
+import {cullStaticInstances} from "./staticVisibility.js";
 // Original, offline procedural parking facility fittings. All ground-level
 // solids are behind the existing perimeter collision envelope; suspended
 // equipment is kept above the original ceiling height clearance.
@@ -23,6 +25,7 @@ function batch(scene,geometry,material,name,shadow=false){
     const mesh=new T.InstancedMesh(geometry,material,m.length);
     m.forEach((v,i)=>{mesh.setMatrixAt(i,v);mesh.setColorAt(i,c[i]);});
     mesh.castShadow=shadow;mesh.receiveShadow=true;mesh.name="V5 parking / "+name;mesh.computeBoundingSphere();scene.add(mesh);
+    cullStaticInstances(scene,mesh);
   }
   return {add,line,flush};
 }
@@ -37,15 +40,11 @@ function panelMap(label,sub,tint,extra=""){
   if(extra){g.font="21px Arial";g.fillStyle="#b3c9c4";g.fillText(extra,48,238,675);}
   return configureCanvasTexture(new T.CanvasTexture(canvas),1,1);
 }
-function face(scene,map,x,y,z,yaw,w,h,glow=.12){
-  const mat=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:glow,roughness:.72});
-  const m=new T.Mesh(new T.PlaneGeometry(w,h),mat);m.name="V5 parking / directional and equipment labels";
-  m.position.set(x,y,z);m.rotation.y=yaw;m.receiveShadow=true;scene.add(m);
-}
 function hasCeiling(f,x,z,rx,rz){
   return !rampHolesForFloor(f+1).some(h=>x+rx>h.x0-.22&&x-rx<h.x1+.22&&z+rz>h.z0-.22&&z-rz<h.z1+.22);
 }
 export function addParkingServiceDetail(scene,sets,samples,columns){
+  const panels=panelBatch(scene,"V5 parking / directional and equipment labels",{roughness:.72,emission:.12});
   const rng=randomStream(513159);
   const masonry=batch(scene,new T.BoxGeometry(1,1,1),sets.material(0xa6a7a3),"exterior stair landings and service vestibules",true);
   const steel=batch(scene,new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({roughness:.61,metalness:.37}),"stair stringers, frames and brackets");
@@ -78,8 +77,8 @@ export function addParkingServiceDetail(scene,sets,samples,columns){
       hardware.add(x-2.85,y+1.25,z+n*1.97,1.15,2.5,.19,0,FLOOR_COLORS[f]);
       dark.add(x-2.85,y+1.22,z+n*2.08,1.02,2.38,.05,0,0x54605c);
       hardware.add(x-2.55,y+1.02,z+n*2.13,.14,.08,.08,0,0xa4a8a2);
-      face(scene,wayfinding[f],x+1.6,y+2.35,z+n*2.08,yaw,2.9,1.08,.22);
-      face(scene,staircase,x-2.85,y+2.62,z+n*2.14,yaw,1.25,.48,.12);
+      panels.add(wayfinding[f],x+1.6,y+2.35,z+n*2.08,yaw,2.9,1.08,.22);
+      panels.add(staircase,x-2.85,y+2.62,z+n*2.14,yaw,1.25,.48,.12);
       steel.add(x-2.85,y+3.06,z+n*1.92,1.9,.12,.48,0,0x536b6e);
       lens.add(x-2.85,y+2.982,z+n*1.98,1.3,.045,.18);
       for(const h of [.48,1.06])rail.line([x-5.16,y+h,z+side*2.67],[x-3.38,y+h,z+side*2.67],.044,.044,0x8b9b99);
@@ -131,13 +130,13 @@ export function addParkingServiceDetail(scene,sets,samples,columns){
     }
     steel.add(x-1.1,2.61,front+n*.08,5.68,.065,.09,0,0x98a39e);
     lens.add(x-1.1,2.84,front+n*.13,2.1,.045,.21);
-    face(scene,service,x-1.15,3.53,front+n*.15,yaw,4.2,1.15,.22);
+    panels.add(service,x-1.15,3.53,front+n*.15,yaw,4.2,1.15,.22);
     hardware.add(x+3.45,1.04,front,.72,2.08,.62,0,0x9fa6a1);
     dark.add(x+3.45,1.55,front+n*.32,.52,.52,.032,0,0x233d40);
     lens.add(x+3.45,1.50,front+n*.34,.41,.19,.015);
-    face(scene,charge,x+3.45,2.43,front+n*.34,yaw,1.6,.6,.18);
+    panels.add(charge,x+3.45,2.43,front+n*.34,yaw,1.6,.6,.18);
     hardware.add(x+4.63,.93,front,.59,1.86,.34,0,0x993c36);
-    face(scene,fire,x+4.63,1.47,front+n*.179,yaw,.50,.23,.06);
+    panels.add(fire,x+4.63,1.47,front+n*.179,yaw,.50,.23,.06);
     for(let s=0;s<2;s++){
       steel.add(x+2.76+s*1.37,.54,front+n*.57,.13,1.08,.13,0,0xb7ac62);
       dark.add(x+2.76+s*1.37,.87,front+n*.57,.139,.11,.139,0,0x3c4744);
@@ -154,7 +153,7 @@ export function addParkingServiceDetail(scene,sets,samples,columns){
     for(const side of [-1,1])for(const x of [-60,-14,34,71]){
       const z=side*(GARAGE_D*.5+.52),yaw=side===1?Math.PI:0,n=-side;
       hardware.add(x,y+1.72,z,5.15,1.32,.21,0,0x465854);
-      face(scene,wayfinding[f],x,y+1.72,z+n*.11,yaw,5.0,1.23,.14);
+      panels.add(wayfinding[f],x,y+1.72,z+n*.11,yaw,5.0,1.23,.14);
       hardware.add(x,y+1.031,z,5.38,.085,.20,0,FLOOR_COLORS[f]);
       // Downpipes attached outside the parapet and structural columns.
       if(f<2){
@@ -200,7 +199,7 @@ export function addParkingServiceDetail(scene,sets,samples,columns){
     const front=z+n*2.50;
     dark.add(x-2.05,y+1.18,front,1.18,2.36,.06,0,0x495956);
     hardware.add(x-1.72,y+1.02,front+n*.05,.13,.08,.07,0,0xa7aaa0);
-    face(scene,mech,x-1.75,y+2.49,front+n*.041,yaw,2.8,.71,.12);
+    panels.add(mech,x-1.75,y+2.49,front+n*.041,yaw,2.8,.71,.12);
     dark.add(x+1.64,y+1.42,front,3.6,1.3,.055,0,0x344442);
     for(let i=0;i<14;i++)steel.add(x+1.64,y+.85+i*.085,front+n*.046,3.50,.031,.07,0,0x7c8984);
     for(const dx of [-2.9,1.8]){
@@ -271,4 +270,5 @@ export function addParkingServiceDetail(scene,sets,samples,columns){
   }
   for(const b of [wheelchair,pedestrian,water,paint])b.flush();
   for(const b of [masonry,steel,rail,dark,lens,hardware])b.flush();
+  panels.flush();
 }

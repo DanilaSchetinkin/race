@@ -1,3 +1,4 @@
+import {beginCityBatches,finishCityBatches} from "./wanganBatches.js";
 import { makeNearest } from "./routeIndex.js";
 import {registerVolumetricLamp} from './volumetricLight.js';
 import {lampHalo} from './nightBloom.js';
@@ -246,6 +247,7 @@ function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
   geo.setIndex(indices);geo.computeVertexNormals();
   const road=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:asphaltMaps.map,roughnessMap:asphaltMaps.roughnessMap,color:0xffffff,roughness:.72,metalness:.055}));
   finishWanganRoad(road,roadHalf);
+  road.renderOrder=-1; // Fill the depth buffer before drawing the district behind it.
   road.receiveShadow=true;scene.add(road);
 }
 
@@ -453,8 +455,10 @@ export function createWanganWorld(scene) {
   ground.position.set(70, -2.04, -40);
   ground.name="Wangan · district grade";
   ground.receiveShadow = true;
+  ground.renderOrder=10; // Base plane is mostly occluded by the track.
   scene.add(ground);
 
+  beginCityBatches(scene);
   addRoadMesh(scene, samples, roadHalf, asphalt);
   addShoulders(scene, samples, roadHalf);
   addWanganRoadsideArchitecture(scene, samples, roadHalf);
@@ -462,6 +466,7 @@ export function createWanganWorld(scene) {
   addRoadsideLamps(scene, samples, roadHalf);
   addRoadsideReflectors(scene, samples, roadHalf);
   addWanganDistantScenery(scene, samples);
+  finishCityBatches(scene);
   addCones(scene, clipMarkers);
 
   const start = findSpawnSample(samples);

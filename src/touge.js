@@ -1,3 +1,5 @@
+import {terrainTexture} from "./surfaceTextures.js";
+import {cullStaticInstances} from "./staticVisibility.js";
 import { segmentIndex, makeNearest } from "./routeIndex.js";
 import {registerVolumetricLamp} from './volumetricLight.js';
 import {lampHalo} from './nightBloom.js';
@@ -308,6 +310,7 @@ function addRoadMesh(scene, samples, roadHalf, asphaltMaps) {
     }),
   );
   road.name = "touge-asphalt";
+  road.renderOrder=-1; // Avoid shading the mountain surface under the road.
   dressRoad(road, roadHalf * 2);
   road.receiveShadow = true;
   scene.add(road);
@@ -397,9 +400,8 @@ function addShoulders(scene, samples, roadHalf, terrain) {
     roughness:.92,metalness:0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   if(typeof window!=="undefined"){
     let disposed=false;lipMat.addEventListener("dispose",()=>disposed=true);
-    new THREE.TextureLoader().setPath(import.meta.env.BASE_URL+"touge-real/").loadAsync("gravel.jpg").then(tex=>{
+    terrainTexture("gravel.jpg").then(tex=>{
       if(disposed){tex.dispose();return;}
-      tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=8;
       lipMat.map=lipMat.emissiveMap=tex;lipMap.dispose();lipMat.needsUpdate=true;
     }).catch(()=>{});
   }
@@ -461,7 +463,10 @@ function addGuardrails(scene, samples, roadHalf) {
     }
   }
   rails.name="Pressed galvanized W-beam rails";posts.name="Round guardrail support posts";caps.name="Post caps";mounts.name="Guardrail mounting blocks";joints.name="W-beam splice plates";
-  scene.add(rails,posts,caps,mounts,joints);
+  const parts=[rails,posts,caps,mounts,joints];
+  for(const detail of [caps,mounts,joints])detail.userData.roadReflectionDetail=true;
+  scene.add(...parts);
+  for(const mesh of parts)cullStaticInstances(scene,mesh,mesh.castShadow?{cell:9,separateCasters:true}:{});
 }
 
 function terrainModel(samples, roadHalf) {
@@ -650,6 +655,7 @@ function addRoadsideReflectors(scene, samples, roadHalf) {
   }
   posts.count=housings.count=lenses.count=n;posts.name="Reflector rail mounting stems";housings.name="Delineator housings";lenses.name="Amber and white retroreflective lenses";
   scene.add(posts,housings,lenses);
+  for(const mesh of [housings,lenses])cullStaticInstances(scene,mesh);
 }
 
 function makeDrive(samples, roadHalf) {
@@ -758,6 +764,7 @@ export function createTougeWorld(scene) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(-50, -34, -96);
   ground.receiveShadow = true;
+  ground.renderOrder=10; // Base plane is mostly occluded by the track.
   scene.add(ground);
 
   const terrain=terrainModel(samples, roadHalf);

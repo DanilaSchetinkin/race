@@ -4,6 +4,27 @@ import { readFileSync } from "node:fs";
 import * as T from "three";
 import { fitWheels, lacquer } from "../src/finishes.js";
 import { createWheelRig } from "../src/wheelRig.js";
+import { packModel } from "../tools/packModels.mjs";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+test("release compression preserves KAZE node paths, materials and every original buffer view",async()=>{
+  const source=readFileSync(new URL("../public/models/jdm/kaze.glb",import.meta.url));
+  const output=await packModel(source);
+  assert.ok(output.length<source.length);
+  assert.equal(output.readUInt32LE(8),output.length);
+  const parse=b=>JSON.parse(b.toString("utf8",20,20+b.readUInt32LE(12)));
+  const before=parse(source),after=parse(output);
+  for(const key of ["nodes","meshes","materials","accessors","images"])assert.deepEqual(after[key],before[key]);
+  const raw=b=>b.subarray(28+b.readUInt32LE(12));
+  const bytes=(buf,view)=>buf.subarray(view.byteOffset??0,(view.byteOffset??0)+view.byteLength);
+  assert.equal(after.bufferViews.length,before.bufferViews.length);
+  for(const [i,view] of after.bufferViews.entries()){
+    const ext=view.extensions?.EXT_meshopt_compression;
+    const actual=ext?Buffer.alloc(view.byteLength):bytes(raw(output),view);
+    if(ext)MeshoptDecoder.decodeGltfBuffer(actual,ext.count,ext.byteStride,bytes(raw(output),ext),ext.mode);
+    assert.ok(actual.equals(bytes(raw(source),before.bufferViews[i])));
+  }
+});
 
 function inspectModel(name) {
   const data = readFileSync(new URL("../public/models/s15/s15-" + name + ".glb", import.meta.url));

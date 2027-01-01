@@ -1,3 +1,6 @@
+import {queueCityBoxes} from "./wanganBatches.js";
+import {cullStaticInstances,gateInstanceBounds} from "./staticVisibility.js";
+import {skipUnlitPixels} from "./localLighting.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import {randomStream} from "./random.js";
@@ -27,7 +30,17 @@ const createBatch=(scene,name,material,geo,spots)=>{
     if(s.q)d.quaternion.copy(s.q);else d.rotation.set(0,s.yaw??0,0);
     d.updateMatrix();mesh.setMatrixAt(i,d.matrix);
   }
-  mesh.name=name;mesh.receiveShadow=true;scene.add(mesh);return mesh;
+  mesh.name=name;mesh.receiveShadow=true;
+  mesh.matrixAutoUpdate=false;
+  if(material.isMeshStandardMaterial&&material.onBeforeCompile===T.Material.prototype.onBeforeCompile)material.onBeforeCompile=skipUnlitPixels;
+  if(scene.isScene&&queueCityBoxes(scene,mesh,0))return mesh;
+  scene.add(mesh);
+  if(scene.isScene)cullStaticInstances(scene,mesh,{cell:18,tight:true});
+  else if(scene.parent?.isScene){
+    mesh.computeBoundingBox();
+    gateInstanceBounds(scene.parent,mesh,[mesh.boundingBox.expandByScalar(.002)]);
+  }
+  return mesh;
 };
 function railwaySurface(seed,base,metal=false){
   const rand=randomStream(seed),c=document.createElement("canvas");c.width=256;c.height=512;
